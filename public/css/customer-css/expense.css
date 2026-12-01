@@ -149,7 +149,7 @@
   font-family:var(--font-title);
   font-size:.88rem;font-weight:600;color:#fff;
   text-align:center;
-  background: var(--color-primary);
+  background: linear-gradient(to top, rgba(17, 24, 39, 0.8), rgba(17, 24, 39, 0));
   text-shadow:0 1px 3px rgba(0,0,0,.5);
 }
 /* No photo set — plain tile, label sits on the flat background. */
@@ -175,7 +175,7 @@
 
 /* ---------- Final review ---------- */
 .review{
-  background:#1E2A78;
+  background:var(--color-primary);
   border-radius:16px;
   padding:20px 22px 22px;
   color:#fff;
@@ -190,7 +190,7 @@
   font-size:2.1rem;font-weight:700;letter-spacing:-1px;
   text-align:right;
 }
-.review.is-over .review__total{color:#FFC2C2;}
+.review.is-over .review__total{color:#FECACA;}
 
 .impact{
   list-style:none;margin:0 0 16px;padding:0;
@@ -210,7 +210,7 @@
   font-size:.78rem;line-height:1.45;
   color:rgba(255,255,255,.7);
 }
-.impact__row.is-over .impact__note{color:#FFB4B4;}
+.impact__row.is-over .impact__note{color:#FECACA;}
 .impact__bar{
   height:5px;border-radius:99px;
   
@@ -218,10 +218,10 @@
 }
 .impact__fill{
   display:block;height:100%;width:0;
-  border-radius:99px;background:#8FE3AC;
+  border-radius:99px;background:var(--color-green);
   transition:width .3s ease;
 }
-.impact__row.is-over .impact__fill{background:#FF8E8E;}
+.impact__row.is-over .impact__fill{background:var(--color-danger);}
 
 .review__empty{
   margin:0 0 16px;
@@ -231,11 +231,11 @@
 .review__save{
   display:flex;align-items:center;justify-content:center;gap:9px;
   width:100%;
-  background:#fff;color:#1E2A78;
+  background:#fff;color:var(--color-primary);
   border:0;
 }
 .review__save svg{width:18px;height:18px;}
-.review__save:hover{background:#EEF1FF;}
+.review__save:hover{background:var(--color-primary-bg);}
 .review__save:disabled{opacity:.55;cursor:not-allowed;}
 
 /* ---------- Responsive ---------- */

@@ -148,7 +148,7 @@
 }
 
 .dashboard-note {
-    color: var(--color-text-muted, #64748b);
+    color: var(--color-text-muted, var(--color-text-muted));
     font-size: .85rem;
     margin-top: 12px;
 }
@@ -156,18 +156,18 @@
 .dashboard-card table th,
 .dashboard-card table td {
     padding: 11px;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--color-border);
 }
 
 .stat-card small {
     display: block;
-    color: #64748b;
+    color: var(--color-text-muted);
     margin-top: 5px;
 }
 
-.legend-dot-navy { background: #00106B; }
-.legend-dot-green { background: #10B981; }
-.legend-dot-admin { background: #CBD5E1; }
+.legend-dot-navy { background: var(--color-primary); }
+.legend-dot-green { background: var(--color-green); }
+.legend-dot-admin { background: var(--color-border); }
 
 .admin-table-responsive {
     overflow-x: auto;

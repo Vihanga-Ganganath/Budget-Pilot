@@ -67,9 +67,9 @@ $supplierPct = $total ? 100 * (int)$tot['suppliers'] / $total : 0;
             <h3>Monthly Registrations</h3><span>Last 12 months</span>
         </div>
         <div class="line-chart-wrap"><svg viewBox="0 0 600 220" role="img" aria-label="Monthly user and supplier registrations">
-                <line x1="0" y1="205" x2="600" y2="205" stroke="#94a3b8" stroke-width="1" />
-                <polyline points="<?= $esc($points($userSeries)) ?>" fill="none" stroke="#00106B" stroke-width="3" />
-                <polyline points="<?= $esc($points($supplierSeries)) ?>" fill="none" stroke="#10B981" stroke-width="3" />
+                <line x1="0" y1="205" x2="600" y2="205" stroke="#E2E8F0" stroke-width="1" />
+                <polyline points="<?= $esc($points($userSeries)) ?>" fill="none" stroke="#7C3AED" stroke-width="3" />
+                <polyline points="<?= $esc($points($supplierSeries)) ?>" fill="none" stroke="#16A34A" stroke-width="3" />
             </svg></div>
         <div class="chart-legend">
             <div class="legend-item"><span class="legend-dot legend-dot-navy"></span>All new users (<?= (int)array_sum($userSeries) ?>)</div>
@@ -81,7 +81,7 @@ $supplierPct = $total ? 100 * (int)$tot['suppliers'] / $total : 0;
         <div class="card-heading-row">
             <h3>User Distribution</h3>
         </div>
-        <div class="donut-chart" style="background:conic-gradient(#00106B 0% <?= round($customerPct, 3) ?>%, #10B981 <?= round($customerPct, 3) ?>% <?= round($customerPct + $supplierPct, 3) ?>%, #CBD5E1 <?= round($customerPct + $supplierPct, 3) ?>% 100%)">
+        <div class="donut-chart" style="background:conic-gradient(#7C3AED 0% <?= round($customerPct, 3) ?>%, #16A34A <?= round($customerPct, 3) ?>% <?= round($customerPct + $supplierPct, 3) ?>%, #CBD5E1 <?= round($customerPct + $supplierPct, 3) ?>% 100%)">
             <div class="donut-center"><span class="donut-value"><?= number_format($total) ?></span><span class="donut-label">Total users</span></div>
         </div>
         <div class="donut-legend">

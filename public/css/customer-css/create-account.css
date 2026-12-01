@@ -8,16 +8,16 @@
 
 body.signup{
   /* same colours and fonts as the login page */
-  --color-primary:#16A34A;
-  --color-primary-dark:#16A34A;
+  --color-primary:#7C3AED;
+  --color-primary-dark:#6D28D9;
   --color-success:#16A34A;
-  --color-text:#1B2333;
-  --color-bg:#F9FAFB;
+  --color-text:#111827;
+  --color-bg:#F6F9F7;
   --font-title:'Outfit','Poppins',sans-serif;
   background:var(--color-bg);
   margin:0;
 }
-body.signup .btn--primary:hover{background:#15803D;}
+body.signup .btn--primary:hover{background:#6D28D9;}
 .page-head .login-brand{justify-self:center;margin-bottom:0;}
 
 /* ---------- Page header ---------- */
@@ -109,7 +109,7 @@ body.signup .btn--primary:hover{background:#15803D;}
   appearance:none;-webkit-appearance:none;
   border:0;background:none;outline:none;
   padding:14px 34px 14px 0;
-  font-family:inherit;font-size:.97rem;color:#1B2333;
+  font-family:inherit;font-size:.97rem;color:#111827;
   cursor:pointer;
 }
 .input__chevron{
@@ -123,7 +123,7 @@ body.signup .btn--primary:hover{background:#15803D;}
 .photo__preview{
   width:64px;height:64px;flex:none;
   border-radius:50%;
-  background:#EDEFF4;
+  background:#EEF5F0;
   border:1.5px dashed #C3C9D6;
   background-size:cover;
   background-position:center;
@@ -137,15 +137,15 @@ body.signup .btn--primary:hover{background:#15803D;}
 .photo__hint{margin:0;flex-basis:100%;font-size:.82rem;color:#8A92A0;}
 
 .btn--soft{
-  background:#EDEFF4;color:var(--color-primary);
+  background:#EEF5F0;color:var(--color-primary);
   padding:10px 16px;font-size:.9rem;border-radius:8px;
 }
-.btn--soft:hover{background:#E2E6EF;}
+.btn--soft:hover{background:#DDD6FE;}
 .btn--text{
   background:none;color:#6B7280;
   padding:10px 4px;font-size:.9rem;font-weight:500;
 }
-.btn--text:hover{color:#C2373C;}
+.btn--text:hover{color:#DC2626;}
 
 /* ---------- Add member button ---------- */
 .add-member{
@@ -163,7 +163,7 @@ body.signup .btn--primary:hover{background:#15803D;}
   transition:border-color .16s ease,background .16s ease;
 }
 .add-member svg{width:17px;height:17px;}
-.add-member:hover{border-color:var(--color-primary);background:#F7F8FC;}
+.add-member:hover{border-color:var(--color-primary);background:#F8FAFC;}
 
 /* ---------- Member cards ---------- */
 .members{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:14px;}
@@ -171,7 +171,7 @@ body.signup .btn--primary:hover{background:#15803D;}
   border:1px solid var(--color-border);
   border-radius:11px;
   padding:18px;
-  background:#FAFBFD;
+  background:#F8FAFC;
 }
 .member .field{margin-bottom:16px;}
 .member .field:last-of-type{margin-bottom:0;}
@@ -193,18 +193,18 @@ body.signup .btn--primary:hover{background:#15803D;}
   color:#9AA2B1;cursor:pointer;border-radius:6px;
 }
 .member__remove svg{width:16px;height:16px;}
-.member__remove:hover{color:#C2373C;background:#FBEEEE;}
+.member__remove:hover{color:#DC2626;background:#FEF2F2;}
 
 .member__level{margin:8px 0 0;font-size:.82rem;color:#6B7280;}
-.member__level[data-level="1"]{color:#C2373C;}
-.member__level[data-level="2"]{color:#B67A18;}
-.member__level[data-level="3"]{color:#1E7FB0;}
-.member__level[data-level="4"]{color:#1B8A4C;}
+.member__level[data-level="1"]{color:#DC2626;}
+.member__level[data-level="2"]{color:#D97706;}
+.member__level[data-level="3"]{color:#6D28D9;}
+.member__level[data-level="4"]{color:#15803D;}
 .member__error{margin-top:12px;}
 .member__error:empty{display:none;}
-.member.is-flagged{border-color:#D9636A;background:#FDF7F7;}
-.member .photo__preview{background-color:#EFF1F6;}
-.member.is-flagged .photo__preview{background-color:#F7EDED;}
+.member.is-flagged{border-color:#FECACA;background:#FEF2F2;}
+.member .photo__preview{background-color:#EEF5F0;}
+.member.is-flagged .photo__preview{background-color:#FEF2F2;}
 
 /* ---------- Terms ---------- */
 .check{

@@ -1,7 +1,7 @@
 <?php $pageCss = 'customer-css/dashboard'; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
 // one colour per category for the pie chart
-$colours = ['#16A34A', '#2563EB', '#DB2777', '#F59E0B', '#101C56', '#DC2626', '#0D9488', '#9CA3AF'];
+$colours = ['#16A34A', '#2563EB', '#DB2777', '#D97706', '#7C3AED', '#DC2626', '#0D9488', '#6B7280'];
 function money($n) { return ($n < 0 ? '-' : '') . '$' . number_format(abs($n), 2); }
 
 // build the pie: each category gets a slice from $start% to $end%

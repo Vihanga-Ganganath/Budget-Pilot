@@ -5,7 +5,7 @@ $old = $data['old'];
 
 <header class="content-header">
     <div class="header-left">
-        <h2 class="page-title text-navy">Add Expense</h2>
+        <h2 class="page-title">Add Expense</h2>
         <p class="page-subtitle">Record what you spent. It shows on the Dashboard straight away.</p>
     </div>
 </header>
@@ -116,7 +116,7 @@ $old = $data['old'];
 
     <!-- ===== This month: spent / limit per category ===== -->
     <section class="expense-card">
-        <h3 class="mb-12 text-navy fs-18">This Month's Budget & Spending</h3>
+        <h3 class="mb-12 fs-18">This Month's Budget & Spending</h3>
         <?php foreach ($data['spending'] as $c): ?>
             <?php 
                 $limit = (float)($data['plan'][$c['id']] ?? ($c['limit'] ?? 0)); 

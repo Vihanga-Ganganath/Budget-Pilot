@@ -4,8 +4,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 20px;
-    background-color: #FEF2F2;
-    border: 1px solid #FECACA;
+    background-color: var(--color-danger-bg);
+    border: 1px solid var(--color-danger-border);
     border-radius: 12px;
     padding: 18px 22px;
     margin-bottom: 24px;
@@ -20,14 +20,14 @@
 .critical-alert-icon {
     width: 22px;
     height: 22px;
-    color: #DC2626;
+    color: var(--color-danger);
     flex-shrink: 0;
     margin-top: 2px;
 }
 
 .critical-alert-title {
     font-weight: 700;
-    color: #991B1B;
+    color: var(--color-danger);
     font-size: 0.95rem;
     margin-bottom: 4px;
 }
@@ -38,9 +38,9 @@
 }
 
 .btn-danger-solid {
-    background-color: #DC2626;
+    background-color: var(--color-danger);
     color: white;
-    border: 1px solid #DC2626;
+    border: 1px solid var(--color-danger);
     white-space: nowrap;
 }
 
@@ -93,15 +93,15 @@
     border-radius: 4px;
 }
 
-.risk-bar-fill.high { background-color: #DC2626; width: 85%; }
-.risk-bar-fill.medium { background-color: #F59E0B; width: 55%; }
+.risk-bar-fill.high { background-color: var(--color-danger); width: 85%; }
+.risk-bar-fill.medium { background-color: var(--color-warning); width: 55%; }
 
 .btn-block-ip {
     width: 100%;
     padding: 9px;
     border: 1px solid var(--color-border);
     background-color: var(--color-surface);
-    color: #DC2626;
+    color: var(--color-danger);
     border-radius: 7px;
     font-weight: 600;
     font-size: 0.82rem;
@@ -113,8 +113,8 @@
 }
 
 .btn-block-ip:hover {
-    background-color: #FEF2F2;
-    border-color: #FECACA;
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
 }
 
 .security-main {
@@ -136,17 +136,48 @@
 }
 
 .security-btn-audit {
-    padding: 10px;
-    border: 1px solid #334155;
+    padding: 10px 16px;
+    border: 1px solid var(--color-primary);
+    background: var(--color-primary);
+    color: #ffffff;
     border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.security-btn-audit:hover {
+    background: var(--color-primary-dark);
+    border-color: var(--color-primary-dark);
+    color: #ffffff;
+}
+
+button.security-btn-audit {
+    background: #ffffff;
+    color: var(--color-danger);
+    border-color: var(--color-danger-border);
+}
+
+button.security-btn-audit:hover {
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger);
+    color: var(--color-danger);
 }
 
 .security-error {
-    color: #b91c1c;
+    color: var(--color-danger);
+    background: var(--color-danger-bg);
+    border: 1px solid var(--color-danger-border);
+    padding: 12px 16px;
+    border-radius: 8px;
 }
 
 .security-success {
-    color: #166534;
+    color: var(--color-green-dark);
+    background: var(--color-green-bg);
+    border: 1px solid var(--color-green-border);
+    padding: 12px 16px;
+    border-radius: 8px;
 }
 
 .security-stat-grid {
@@ -159,19 +190,32 @@
 .security-stat-card {
     padding: 24px;
     background: #fff;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--color-border);
     border-radius: 12px;
+}
+
+.security-stat-card:nth-child(1) {
+    border-top: 3px solid var(--color-green);
+}
+
+.security-stat-card:nth-child(1) .security-stat-value {
+    color: var(--color-green);
+}
+
+.security-stat-card:nth-child(3) .security-stat-value {
+    color: var(--color-primary);
 }
 
 .security-stat-value {
     font-size: 34px;
     font-weight: 700;
+    color: var(--color-text);
     margin: 8px 0;
 }
 
 .security-card {
     background: #fff;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     overflow: hidden;
 }
@@ -202,7 +246,7 @@
 }
 
 .security-table thead tr {
-    background: #f1f5f9;
+    background: var(--color-surface-alt);
 }
 
 .security-table th {
@@ -223,16 +267,54 @@
 }
 
 .security-table tbody tr {
-    border-top: 1px solid #e2e8f0;
+    border-top: 1px solid var(--color-border);
 }
 
 .security-table td.empty-msg {
     padding: 20px;
+    color: var(--color-green-dark);
+    font-weight: 500;
 }
 
 .security-btn-review {
-    padding: 8px;
-    border: 1px solid #64748b;
+    padding: 7px 12px;
+    background: var(--color-green);
+    border: 1px solid var(--color-green);
+    color: #ffffff;
     border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.security-btn-review:hover {
+    background: var(--color-green-dark);
+    border-color: var(--color-green-dark);
+}
+
+.sec-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.sec-badge.is-ok {
+    background: var(--color-green-bg);
+    color: var(--color-green-dark);
+    border: 1px solid var(--color-green-border);
+}
+
+.sec-badge.is-warn {
+    background: var(--color-warning-bg);
+    color: #92400E;
+    border: 1px solid var(--color-warning-border);
+}
+
+.sec-badge.is-fail {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    border: 1px solid var(--color-danger-border);
 }
 

@@ -26,7 +26,7 @@ $old     = $data['old'] ?? [];
 <section class="household-summary-grid">
     <div class="dashboard-card household-stat-card">
         <h3 class="household-stat-label">Household Budget</h3>
-        <div class="household-stat-value">$<?php echo number_format($sum['budget'], 2); ?></div>
+        <div class="household-stat-value is-primary">$<?php echo number_format($sum['budget'], 2); ?></div>
     </div>
     <div class="dashboard-card household-stat-card">
         <h3 class="household-stat-label">Spent by Everyone</h3>

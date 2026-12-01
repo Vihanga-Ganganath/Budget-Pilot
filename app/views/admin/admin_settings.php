@@ -9,9 +9,9 @@
             <?php if (!empty($data['flash'])): ?>
             <?php
                 $ft  = $data['flash_type'] ?? 'success';
-                $fbg = $ft === 'success' ? '#E8F6EE' : ($ft === 'warning' ? '#FEF9E8' : '#FDF6F6');
-                $fbd = $ft === 'success' ? '#BDE6CE' : ($ft === 'warning' ? '#F5D87A' : '#F0BCBC');
-                $ftx = $ft === 'success' ? '#1B6B42' : ($ft === 'warning' ? '#7A5C00' : '#C2373C');
+                $fbg = $ft === 'success' ? '#DCFCE7' : ($ft === 'warning' ? '#FFFBEB' : '#FEF2F2');
+                $fbd = $ft === 'success' ? '#86EFAC' : ($ft === 'warning' ? '#FDE68A' : '#FECACA');
+                $ftx = $ft === 'success' ? '#15803D' : ($ft === 'warning' ? '#D97706' : '#DC2626');
             ?>
             <div class="flash-msg-banner" style="background:<?php echo $fbg;?>;border:1px solid <?php echo $fbd;?>;color:<?php echo $ftx;?>;">
                 <?php echo htmlspecialchars($data['flash']); ?>

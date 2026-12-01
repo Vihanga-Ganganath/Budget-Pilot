@@ -29,7 +29,7 @@
   /* Square, so square product shots fill the frame instead of floating in it. */
   aspect-ratio:1 / 1;
   max-height:520px;
-  background:var(--tile, #EDEFF4);
+  background:var(--tile, var(--color-surface-alt));
   border:1px solid var(--color-border);
   border-radius:14px;
   overflow:hidden;
@@ -57,7 +57,7 @@
   font-size:.82rem;font-weight:600;
 }
 .tag svg{width:15px;height:15px;}
-.tag--verified{top:16px;left:16px;background:#9BEE95;color:#14532D;}
+.tag--verified{top:16px;left:16px;background:var(--color-green-bg);color:var(--color-green-dark);}
 .tag--brand{top:56px;left:16px;background:var(--color-primary);color:#fff;}
 
 .gallery__thumbs{
@@ -90,7 +90,7 @@
   font-size:.74rem;font-weight:600;color:var(--color-text-muted);
   padding:4px;text-align:center;line-height:1.3;
 }
-.thumb:hover{border-color:#C9CFE4;}
+.thumb:hover{border-color:var(--color-primary-border);}
 .thumb.is-on{border-color:var(--color-primary);}
 
 /* ---------- Facts ---------- */
@@ -135,7 +135,7 @@
   margin:6px 0 14px;
   font-size:.92rem;color:var(--color-text-muted);
 }
-.rating__stars{color:#E8A33D;letter-spacing:1px;font-size:1rem;}
+.rating__stars{color:var(--color-warning);letter-spacing:1px;font-size:1rem;}
 .rating strong{color:var(--color-text);}
 
 .pricebox{
@@ -157,7 +157,7 @@
 }
 .pricebox__value{
   font-family:var(--font-title);
-  font-size:1.35rem;font-weight:700;color:var(--color-primary);
+  font-size:1.35rem;font-weight:700;color:var(--color-text);
 }
 .pricebox__value--sm{font-size:1.1rem;}
 
@@ -180,7 +180,7 @@
 .summary__sub{
   margin:16px 0 8px;
   font-family:var(--font-title);
-  font-size:1rem;font-weight:600;color:var(--color-primary);
+  font-size:1rem;font-weight:600;color:var(--color-text);
 }
 .summary__desc{margin:0 0 18px;font-size:.94rem;line-height:1.65;color:var(--color-text-muted);}
 
@@ -196,23 +196,23 @@
 /* ---------- Verified banner ---------- */
 .verified{
   display:flex;align-items:flex-start;gap:14px;
-  background:var(--color-primary);
+  background:var(--color-green-dark);
   border-radius:14px;
   padding:18px 20px;
   color:#fff;
 }
-.verified__icon{width:26px;height:26px;flex:none;color:#A9B4E0;margin-top:2px;}
+.verified__icon{width:26px;height:26px;flex:none;color:var(--color-green-bg);margin-top:2px;}
 .verified__title{
   margin:0 0 6px;
   font-family:var(--font-title);
   font-size:1.05rem;font-weight:600;
 }
-.verified__text{margin:0;font-size:.9rem;line-height:1.6;color:#C3CAE8;}
+.verified__text{margin:0;font-size:.9rem;line-height:1.6;color:rgba(255,255,255,0.85);}
 
 /* ---------- Insights ---------- */
 .section__title{
   font-family:var(--font-title);
-  font-size:1.15rem;font-weight:600;color:var(--color-primary);
+  font-size:1.15rem;font-weight:600;color:var(--color-text);
   margin:0 0 14px;
 }
 /* Beside the product facts: two brands fit on one line, a third wraps onto
@@ -246,10 +246,10 @@
 .alt:focus-visible{outline:2px solid var(--color-success);outline-offset:2px;}
 .alt__head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
 .pill { display: inline-block; padding: 0 !important; background: transparent !important; border-radius: 0 !important; font-weight: 800; }
-.pill--best{background:#DCF5E6;color:#1B7A46;}
-.pill--bulk{background:#E0E6F8;color:var(--color-primary);}
+.pill--best{background:var(--color-green-bg);color:var(--color-green-dark);}
+.pill--bulk{background:var(--color-primary-bg);color:var(--color-primary);}
 .pill--current{background:var(--color-primary);color:#fff;}
-.alt__price{font-family:var(--font-title);font-size:1.05rem;font-weight:700;color:var(--color-primary);}
+.alt__price{font-family:var(--font-title);font-size:1.05rem;font-weight:700;color:var(--color-text);}
 
 .alt__body{display:flex;gap:10px;align-items:center;margin-bottom:10px;}
 .alt__thumb{
@@ -272,7 +272,7 @@
 .alt__text{flex:1;min-width:0;}
 .alt__brand{display:block;color:var(--color-text);font-weight:600;font-size:.92rem;}
 .alt__note{display:block;font-size:.8rem;line-height:1.4;color:var(--color-text-muted);}
-.alt__note.is-save{color:#1B7A46;font-weight:600;}
+.alt__note.is-save{color:var(--color-green-dark);font-weight:600;}
 .alt--current{border-color:var(--color-primary);box-shadow: 0 1px 2px rgba(0,0,0,0.05);}
 .alt--empty{grid-column:1 / -1;cursor:default;}
 .alt--empty:hover{border-color:var(--color-border);transform:none;box-shadow: 0 1px 2px rgba(0,0,0,0.05);}

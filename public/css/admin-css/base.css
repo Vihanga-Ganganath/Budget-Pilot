@@ -19,7 +19,7 @@
     flex: none;
     border-radius: 9px;
     background: #fff;
-    border: 1px solid #E6E9F0;
+    border: 1px solid var(--color-border);
     overflow: hidden;
     display: grid;
     place-items: center;
@@ -40,13 +40,13 @@
     font-family: 'Outfit', 'Poppins', sans-serif;
     font-weight: 700;
     font-size: 1.05rem;
-    color: #101C56;
+    color: var(--sb-navy, var(--color-green));
 }
 .sidebar__tag {
     font-size: .6rem;
     letter-spacing: 1.1px;
     text-transform: uppercase;
-    color: #8A92A0;
+    color: var(--color-text-muted);
 }
 
 /* ─── Topbar brand mark ────────────────────────────────────────────── */
@@ -58,7 +58,7 @@
     place-items: center;
     border-radius: 9px;
     background: #fff;
-    border: 1px solid #E6E9F0;
+    border: 1px solid var(--color-border);
     overflow: hidden;
     flex-shrink: 0;
     box-shadow: 0 1px 2px rgba(0,0,0,0.05);
@@ -195,7 +195,7 @@
 
 .stat-card.accent-navy .stat-card-label,
 .stat-card.accent-navy .stat-card-sub {
-    color: #C7D2FE;
+    color: var(--color-primary-bg);
 }
 
 .stat-card.accent-navy .stat-card-value {
@@ -361,7 +361,7 @@
 }
 
 .admin-table tbody tr.flagged-row {
-    background-color: #FEF2F2;
+    background-color: var(--color-danger-bg);
 }
 
 .cell-user {
@@ -510,7 +510,7 @@
     position: absolute;
     cursor: pointer;
     top: 0; left: 0; right: 0; bottom: 0;
-    background-color: #CBD5E1;
+    background-color: var(--color-border);
     transition: 0.2s;
     border-radius: 24px;
 }
@@ -608,8 +608,8 @@
 }
 
 .twofa-box {
-    background-color: #ECFDF5;
-    border: 1px solid #A7F3D0;
+    background-color: var(--color-green-bg);
+    border: 1px solid var(--color-green-border);
     border-radius: 10px;
     padding: 14px 16px;
     margin-bottom: 18px;
@@ -621,13 +621,13 @@
     gap: 8px;
     font-weight: 700;
     font-size: 0.85rem;
-    color: #065F46;
+    color: var(--color-green-dark);
     margin-bottom: 4px;
 }
 
 .twofa-box-desc {
     font-size: 0.8rem;
-    color: #047857;
+    color: var(--color-green-dark);
     margin-bottom: 12px;
 }
 
@@ -640,7 +640,7 @@
 .twofa-status-label {
     font-size: 0.82rem;
     font-weight: 600;
-    color: #065F46;
+    color: var(--color-green-dark);
 }
 
 .danger-zone-btn {
@@ -665,13 +665,13 @@
 }
 
 .danger-zone-btn.delete {
-    background-color: #FEF2F2;
-    border: 1px solid #FECACA;
-    color: #DC2626;
+    background-color: var(--color-danger-bg);
+    border: 1px solid var(--color-danger-border);
+    color: var(--color-danger);
 }
 
 .danger-zone-btn.delete:hover {
-    background-color: #FEE2E2;
+    background-color: var(--color-danger-bg);
 }
 
 .danger-zone-note {
@@ -981,7 +981,7 @@
     height: 80px;
     border-radius: 50%;
     overflow: hidden;
-    background: #F1F5F9;
+    background: var(--color-surface-alt);
     border: 1px solid #E2E8F0;
     display: grid;
     place-items: center;
@@ -1052,14 +1052,32 @@
     gap: 12px;
 }
 .preview-actions .btn-navy {
-    background: var(--color-success);
-    border-color: var(--color-success);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
     color: #fff;
 }
 .preview-actions .btn-cancel {
     background: #fff;
-    border-color: #CBD5E1;
+    border-color: var(--color-border);
     color: var(--color-text-muted);
+}
+
+/* ============ Flash notices ============ */
+.flash-notice {
+    padding: 12px 16px;
+    border-radius: 10px;
+    margin-bottom: 20px;
+    background: var(--color-green-bg);
+    border: 1px solid var(--color-green-border);
+    color: var(--color-green-dark);
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.flash-notice.error {
+    background: var(--color-danger-bg);
+    border-color: var(--color-danger-border);
+    color: var(--color-danger);
 }
 
 

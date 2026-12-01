@@ -37,7 +37,7 @@
     <p class="signup__sub">Apply to list your grocery brands on Budget Pilot. Your account will be reviewed and activated by an admin.</p>
 
     <?php if (!empty($data['errors']['general'])): ?>
-      <div style="background:#FDF6F6;border:1px solid #F0BCBC;color:#C2373C;border-radius:9px;padding:12px 14px;margin-bottom:18px;font-size:.9rem;font-weight:500;">
+      <div style="background:#FEF2F2;border:1px solid #FECACA;color:#DC2626;border-radius:9px;padding:12px 14px;margin-bottom:18px;font-size:.9rem;font-weight:500;">
         <?php echo htmlspecialchars($data['errors']['general']); ?>
       </div>
     <?php endif; ?>
@@ -71,7 +71,7 @@
       </div>
 
       <div class="field">
-        <label class="label" for="phone">Phone Number <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#8A92A0">(optional)</span></label>
+        <label class="label" for="phone">Phone Number <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#6B7280">(optional)</span></label>
         <div class="input">
           <input id="phone" name="phone" type="tel" placeholder="+94 77 123 4567"
                  autocomplete="tel" value="<?php echo htmlspecialchars($data['phone'] ?? ''); ?>" />
@@ -179,11 +179,11 @@
       </div>
 
       <div class="field">
-        <label class="label" for="description">Brief Description <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#8A92A0">(optional)</span></label>
+        <label class="label" for="description">Brief Description <span style="font-weight:400;text-transform:none;letter-spacing:0;color:#6B7280">(optional)</span></label>
         <div class="input" style="align-items:flex-start;padding-top:12px;padding-bottom:12px;">
           <textarea id="description" name="description" rows="3"
                     placeholder="Tell us about your products and what makes your brand unique..."
-                    style="flex:1;border:0;background:none;outline:none;font-family:inherit;font-size:.97rem;color:#1B2333;resize:vertical;min-height:70px;"><?php echo htmlspecialchars($data['description'] ?? ''); ?></textarea>
+                    style="flex:1;border:0;background:none;outline:none;font-family:inherit;font-size:.97rem;color:#111827;resize:vertical;min-height:70px;"><?php echo htmlspecialchars($data['description'] ?? ''); ?></textarea>
         </div>
       </div>
 

@@ -5,16 +5,16 @@
    ========================================================================== */
 
 :root {
-  --sb-navy: #101c56;
-  --sb-lime: #9bee95;
-  --sb-lime-text: #14532d;
-  --sb-surface: #f1f5f9;
-  --sb-line: #e6e9f0;
-  --sb-control: #e2e8f0;
-  --sb-text: #1b2333;
-  --sb-body: #4b5563;
-  --sb-muted: #8a92a0;
-  --sb-danger: #c2373c;
+  --sb-navy: #16A34A;
+  --sb-lime: #DCFCE7;
+  --sb-lime-text: #15803D;
+  --sb-surface: #FFFFFF;
+  --sb-line: #E5E7EB;
+  --sb-control: #F3F4F6;
+  --sb-text: #111827;
+  --sb-body: #4B5563;
+  --sb-muted: #9CA3AF;
+  --sb-danger: #DC2626;
   --sb-font-disp: "Poppins", "Outfit", "Segoe UI", sans-serif;
   --sb-font-body: "Inter", "Segoe UI", Arial, sans-serif;
 }
@@ -77,8 +77,7 @@
   height: 38px;
   flex: none;
   border-radius: 9px;
-  background: #fff;
-  border: 1px solid var(--sb-line);
+  
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -210,8 +209,8 @@ a.navlink.active:hover {
   color: var(--sb-danger);
 }
 .navlink.logout-item:hover {
-  background: #fef2f2;
-  color: #991b1b;
+  background: #FEF2F2;
+  color: #DC2626;
 }
 
 .sidebar__add {
@@ -243,7 +242,7 @@ a.navlink.active:hover {
   flex: none;
 }
 .sidebar__add:hover {
-  background: #0c154a;
+  background: var(--color-green-dark, #15803D);
   transform: translateY(-1px);
 }
 

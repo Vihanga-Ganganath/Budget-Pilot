@@ -8,8 +8,8 @@
 }
 
 .user-avatar-indigo {
-    background: #E0E7FF;
-    color: #3730A3;
+    background: var(--color-primary-bg);
+    color: var(--color-primary-dark);
 }
 
 .users-empty-cell {
@@ -20,9 +20,9 @@
 
 .users-pagination-link {
     padding: 6px 12px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--color-border);
     border-radius: 6px;
-    color: #334155;
+    color: var(--color-text);
     text-decoration: none;
     background: white;
 }
@@ -37,14 +37,14 @@
 }
 
 .users-page-number.active {
-    background: #1e293b;
+    background: var(--color-primary);
     color: #ffffff;
 }
 
 .users-page-number.inactive {
     background: #ffffff;
-    color: #334155;
-    border: 1px solid #cbd5e1;
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
 }
 
 .users-modal-overlay {
@@ -67,9 +67,9 @@
 }
 
 .users-modal-error {
-    background: #FDF6F6;
-    border: 1px solid #F0BCBC;
-    color: #C2373C;
+    background: var(--color-danger-bg);
+    border: 1px solid var(--color-danger-border);
+    color: var(--color-danger);
     border-radius: 8px;
     padding: 11px 14px;
     margin: 0 0 16px;
@@ -79,12 +79,12 @@
 
 .users-modal-desc {
     font-size: .88rem;
-    color: #6B7280;
+    color: var(--color-text-muted);
     margin: 0 0 18px;
 }
 
 .users-req-star {
-    color: #C2373C;
+    color: var(--color-danger);
 }
 
 .users-pw-wrapper {
@@ -104,13 +104,13 @@
     background: none;
     border: 0;
     cursor: pointer;
-    color: #9CA3AF;
+    color: var(--color-text-muted);
     padding: 4px;
 }
 
 .users-help-text {
     font-size: .8rem;
-    color: #9CA3AF;
+    color: var(--color-text-muted);
     margin: 4px 0 0;
 }
 
@@ -126,5 +126,5 @@
 
 .users-manage-note {
     font-size: .85rem;
-    color: #64748b;
+    color: var(--color-text-muted);
 }

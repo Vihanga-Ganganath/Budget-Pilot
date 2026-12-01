@@ -30,7 +30,7 @@
     width: 44px;
     height: 44px;
     border-radius: 10px;
-    background-color: #EEF2FF;
+    background-color: var(--color-primary-bg);
     color: var(--color-primary);
     display: flex;
     align-items: center;
@@ -93,18 +93,19 @@
 }
 
 .btn-reject:hover {
-    border-color: #DC2626;
-    color: #DC2626;
+    border-color: var(--color-danger);
+    color: var(--color-danger);
 }
 
 .btn-approve-green {
     background-color: var(--color-success);
     border: 1px solid var(--color-success);
-    color: #06371F;
+    color: #fff;
 }
 
 .btn-approve-green:hover {
-    background-color: var(--color-success);
+    background-color: var(--color-green-dark);
+    border-color: var(--color-green-dark);
     color: white;
 }
 
@@ -157,13 +158,13 @@
     font-weight: 600;
 }
 
-.top-supplier-trend.up { color: #059669; }
-.top-supplier-trend.down { color: #DC2626; }
+.top-supplier-trend.up { color: var(--color-green); }
+.top-supplier-trend.down { color: var(--color-danger); }
 
 .empty-state-title {
     font-size: 1rem;
     font-weight: 600;
-    color: #6B7280;
+    color: var(--color-text-muted);
 }
 
 .empty-state-desc {
@@ -188,12 +189,168 @@
 
 .empty-table-cell {
     text-align: center;
-    color: #9CA3AF;
+    color: var(--color-text-muted);
     padding: 28px;
 }
 
 .supplier-email-sub {
     font-size: .82rem;
-    color: #9CA3AF;
+    color: var(--color-text-muted);
+}
+
+/* ============ Supplier Approvals Page (60-30-10 Balance) ============ */
+.stat-grid.cols-3 .stat-card:nth-child(1) .stat-card-value {
+    color: var(--color-primary);
+}
+
+.stat-grid.cols-3 .stat-card:nth-child(2) {
+    border-top: 3px solid var(--color-green);
+}
+
+.stat-grid.cols-3 .stat-card:nth-child(2) .stat-card-value {
+    color: var(--color-green);
+}
+
+.stat-grid.cols-3 .stat-card:nth-child(3) .stat-card-value {
+    color: var(--color-danger);
+}
+
+.approval-grid .empty-state {
+    grid-column: 1 / -1;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-left: 4px solid var(--color-green);
+    border-radius: 14px;
+    padding: 36px 24px;
+}
+
+.approval-grid .empty-state-title {
+    color: var(--color-green-dark);
+    font-size: 1.05rem;
+    margin: 0 0 6px;
+}
+
+.approval-grid .empty-state-desc {
+    color: var(--color-text-muted);
+    margin: 0;
+}
+
+.approval-card__head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.approval-card__avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background-color: var(--color-primary-bg);
+    border: 1px solid var(--color-primary-border);
+    color: var(--color-primary);
+    font-weight: 700;
+    font-size: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.approval-card__name {
+    font-weight: 700;
+    font-size: 0.96rem;
+    color: var(--color-text);
+}
+
+.approval-card__email {
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+}
+
+.approval-card__meta {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 18px;
+    padding: 12px;
+    background: var(--color-bg);
+    border-radius: 10px;
+    border: 1px solid var(--color-border);
+}
+
+.approval-card__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 0.84rem;
+}
+
+.approval-card__row span:first-child {
+    color: var(--color-text-muted);
+    font-weight: 600;
+}
+
+.approval-card__row span:last-child {
+    color: var(--color-text);
+    text-align: right;
+}
+
+.approval-card__actions {
+    display: flex;
+    gap: 10px;
+}
+
+.btn-approve,
+.approval-card__actions .btn-reject {
+    width: 100%;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-approve {
+    background-color: var(--color-green);
+    border: 1px solid var(--color-green);
+    color: #ffffff;
+}
+
+.btn-approve:hover {
+    background-color: var(--color-green-dark);
+    border-color: var(--color-green-dark);
+}
+
+.approval-card__actions .btn-reject {
+    background-color: #ffffff;
+    border: 1.5px solid var(--color-danger-border);
+    color: var(--color-danger);
+}
+
+.approval-card__actions .btn-reject:hover {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger);
+}
+
+.badge-approved,
+.badge-rejected {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.badge-approved {
+    background-color: var(--color-green-bg);
+    color: var(--color-green-dark);
+    border: 1px solid var(--color-green-border);
+}
+
+.badge-rejected {
+    background-color: var(--color-danger-bg);
+    color: var(--color-danger);
+    border: 1px solid var(--color-danger-border);
 }
 

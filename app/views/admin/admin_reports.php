@@ -98,7 +98,7 @@ $change = static function ($now, $before) {
                     </thead>
                     <tbody><?php foreach (array_slice($data['suppliers'], 0, 5) as $s): ?><tr>
                                 <td><?= $esc($s['name']) ?></td>
-                                <td><?= $esc($s['account_status']) ?></td>
+                                <td><span class="report-status-pill is-<?= strtolower($esc($s['account_status'])) ?>"><?= $esc($s['account_status']) ?></span></td>
                                 <td><?= number_format($s['product_count']) ?></td>
                                 <td><?= number_format($s['approved_products']) ?></td>
                             </tr><?php endforeach ?></tbody>
@@ -118,7 +118,7 @@ $change = static function ($now, $before) {
                     <tbody><?php foreach ($data['suppliers'] as $s): ?><tr>
                                 <td><?= $esc($s['name']) ?></td>
                                 <td><?= $esc($s['email']) ?></td>
-                                <td><?= $esc($s['account_status']) ?></td>
+                                <td><span class="report-status-pill is-<?= strtolower($esc($s['account_status'])) ?>"><?= $esc($s['account_status']) ?></span></td>
                                 <td><?= number_format($s['product_count']) ?></td>
                                 <td><?= number_format($s['approved_products']) ?></td>
                             </tr><?php endforeach ?></tbody>

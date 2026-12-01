@@ -2,7 +2,7 @@
 <main class="main-content">
 <header class="content-header mb-24">
     <div class="header-left">
-        <h2 class="page-title text-navy">Promotions &amp; Marketing</h2>
+        <h2 class="page-title">Promotions &amp; Marketing</h2>
         <p class="page-subtitle">Manage active campaigns and launch new promotions for your brand.</p>
     </div>
 </header>

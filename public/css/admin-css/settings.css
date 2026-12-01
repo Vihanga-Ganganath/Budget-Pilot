@@ -8,7 +8,7 @@
 
 .settings-card-title.danger {
     margin-bottom: 16px;
-    color: #DC2626;
+    color: var(--color-danger);
 }
 
 .settings-card-subtitle {

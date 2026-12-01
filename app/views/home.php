@@ -277,10 +277,10 @@
           buy most, and a CSV export.
         </p>
         <div class="bars" aria-hidden="true">
-          <span class="bars__bar" style="--h:34px;--c:#2C3A7A"></span>
-          <span class="bars__bar" style="--h:48px;--c:#4A57A0"></span>
-          <span class="bars__bar" style="--h:62px;--c:#8E96C8"></span>
-          <span class="bars__bar" style="--h:76px;--c:#9BEE95"></span>
+          <span class="bars__bar" style="--h:34px;--c:#6D28D9"></span>
+          <span class="bars__bar" style="--h:48px;--c:#7C3AED"></span>
+          <span class="bars__bar" style="--h:62px;--c:#C4B5FD"></span>
+          <span class="bars__bar" style="--h:76px;--c:#16A34A"></span>
         </div>
       </article>
 

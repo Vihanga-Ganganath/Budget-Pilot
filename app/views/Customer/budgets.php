@@ -134,12 +134,36 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
                         $isPastDue      = !$isPaid && !empty($fr['due_date']) && strtotime($fr['due_date']) < strtotime(date('Y-m-d'));
 
                         $cardStateClass = '';
+                        $statusBadgeText = '';
+                        $statusDetailText = '';
+
                         if ($isPaid) {
                             $cardStateClass = 'is-paid';
+                            $statusBadgeText = '✓ Paid';
+                            $statusDetailText = !empty($fr['due_date'])
+                                ? 'Due ' . date('M j, Y', strtotime($fr['due_date']))
+                                : 'Settled this month';
                         } elseif ($penaltyActive) {
                             $cardStateClass = 'is-penalty-applied';
+                            $rateVal = (float)($fr['penalty_rate'] ?? 0);
+                            $statusBadgeText = $rateVal > 0
+                                ? 'Penalty Applied (+' . number_format($rateVal, 2) . '%)'
+                                : 'Penalty Applied';
+                            $statusDetailText = 'Total ' . money($fr['limit']);
                         } elseif ($isPastDue) {
                             $cardStateClass = 'is-past-due';
+                            $daysOver = max(1, (int)floor((strtotime(date('Y-m-d')) - strtotime($fr['due_date'])) / 86400));
+                            $statusBadgeText = 'Past Due';
+                            $statusDetailText = $daysOver . ($daysOver === 1 ? ' day' : ' days') . ' overdue';
+                        } elseif (!empty($fr['due_date'])) {
+                            $statusBadgeText = 'Upcoming';
+                            $statusDetailText = 'Due ' . date('M j, Y', strtotime($fr['due_date']));
+                        } elseif ((float)$fr['limit'] > 0) {
+                            $statusBadgeText = 'Scheduled';
+                            $statusDetailText = 'No due date';
+                        } else {
+                            $statusBadgeText = 'Not Configured';
+                            $statusDetailText = 'No due date';
                         }
                     ?>
                     <div class="fixed-item-card <?php echo $cardStateClass; ?>" data-index="<?php echo $idx; ?>">
@@ -212,6 +236,12 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
                                 <button type="button" class="cancel-edit-btn bp-btn-secondary bp-btn-secondary--xs">Cancel</button>
                                 <button type="submit" class="bp-btn-success bp-btn-success--xs">Save</button>
                             </div>
+                        </div>
+
+                        <!-- 3. Bottom Status Strip -->
+                        <div class="bp-card-status">
+                            <span class="bp-card-status__label"><?php echo htmlspecialchars($statusBadgeText); ?></span>
+                            <span class="bp-card-status__detail"><?php echo htmlspecialchars($statusDetailText); ?></span>
                         </div>
                     </div>
                 <?php endforeach; ?>

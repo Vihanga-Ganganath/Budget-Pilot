@@ -20,7 +20,7 @@
 
 <header class="content-header cart-content-header">
     <div class="header-left cart-header-title">
-        <h2 class="page-title text-navy">Shopping List</h2>
+        <h2 class="page-title">Shopping List</h2>
         <p class="page-subtitle">Review your groceries and their impact on your budget.</p>
     </div>
     

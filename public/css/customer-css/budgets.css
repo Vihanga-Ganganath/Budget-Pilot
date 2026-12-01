@@ -41,20 +41,22 @@
 }
 
 .bp-page-title {
-    color: var(--color-primary);
+    color: var(--color-text);
 }
 
 .bp-flash-success {
-    background: #DCFCE7;
-    color: #166534;
+    background: var(--color-green-bg, #DCFCE7);
+    color: var(--color-green-dark, #15803D);
+    border: 1px solid var(--color-green-border, #86EFAC);
     padding: 12px 16px;
     border-radius: 8px;
     margin: 0 0 20px;
 }
 
 .bp-flash-error {
-    background: #FEE2E2;
-    color: #B91C1C;
+    background: var(--color-danger-bg, #FEF2F2);
+    color: var(--color-danger, #DC2626);
+    border: 1px solid var(--color-danger-border, #FECACA);
     padding: 12px 16px;
     border-radius: 8px;
     margin: 0 0 20px;
@@ -66,10 +68,10 @@
 }
 
 .bp-card {
-    background: #fff;
+    background: var(--color-surface, #fff);
     padding: 24px;
     border-radius: var(--radius-main);
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border, #E2E8F0);
 }
 
 .bp-card--plan {
@@ -110,9 +112,18 @@
 .bp-input {
     width: 130px;
     padding: 8px 10px;
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border, #E2E8F0);
+    background: var(--input-bg, #F8FAFC);
+    color: var(--color-text, #111827);
     border-radius: 6px;
     text-align: right;
+}
+
+.bp-input:focus,
+.bp-extra-income-name:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-bg);
 }
 
 .bp-input--full {
@@ -136,13 +147,17 @@
 }
 
 .bp-btn-success {
-    background: var(--color-success);
+    background: var(--color-green, #16A34A);
     border: none;
     color: #fff;
     padding: 10px 20px;
     border-radius: 8px;
     font-weight: 600;
     cursor: pointer;
+}
+
+.bp-btn-success:hover {
+    background: var(--color-green-dark, #15803D);
 }
 
 .bp-btn-success--sm {
@@ -156,9 +171,9 @@
 }
 
 .bp-btn-secondary {
-    background: #E2E8F0;
+    background: var(--color-surface-alt, #EEF5F0);
     color: var(--color-text);
-    border: none;
+    border: 1px solid var(--color-border, #E2E8F0);
     padding: 10px 18px;
     border-radius: 8px;
     font-weight: 600;
@@ -180,6 +195,11 @@
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
+}
+
+.bp-btn-primary:hover,
+.bp-btn-add-fixed:hover {
+    background: var(--color-primary-dark);
 }
 
 .bp-btn-add-fixed {
@@ -210,7 +230,7 @@
 
 .bp-section-heading {
     margin: 0 0 8px;
-    color: var(--color-primary);
+    color: var(--color-text);
     font-size: 18px;
 }
 
@@ -231,7 +251,7 @@
 .bp-remove-btn {
     background: none;
     border: none;
-    color: #DC2626;
+    color: var(--color-danger, #DC2626);
     cursor: pointer;
     margin-left: 8px;
 }
@@ -251,7 +271,9 @@
     flex: 1;
     min-width: 0;
     padding: 8px 10px;
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border, #E2E8F0);
+    background: var(--input-bg, #F8FAFC);
+    color: var(--color-text, #111827);
     border-radius: 6px;
 }
 
@@ -266,7 +288,7 @@
 
 .bp-plan-title {
     margin: 0;
-    color: var(--color-primary);
+    color: var(--color-text);
     font-size: 20px;
     font-weight: 700;
 }
@@ -288,7 +310,7 @@
 
 .bp-fixed-title {
     margin: 0;
-    color: var(--color-primary);
+    color: var(--color-text);
     font-size: 17px;
     font-weight: 700;
     display: flex;
@@ -297,33 +319,21 @@
 }
 
 .fixed-item-card {
-    --paid-bg: #F0FDF4;
-    --penalty-bg: #FEF2F2;
-    --pastdue-bg: #FFFBEB;
-
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border, #E2E8F0);
     border-radius: 10px;
     padding: 16px;
-    background: #fff;
+    background: var(--color-surface, #fff);
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    overflow: hidden;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
-.fixed-item-card.is-paid {
-    background: var(--paid-bg);
-    border-color: #BBF7D0;
-}
-
-.fixed-item-card.is-penalty-applied {
-    background: var(--penalty-bg);
-    border-color: #FECACA;
-}
-
+.fixed-item-card.is-paid,
+.fixed-item-card.is-penalty-applied,
 .fixed-item-card.is-past-due {
-    background: var(--pastdue-bg);
-    border-color: #FDE68A;
+    background: var(--color-surface, #fff);
+    border-color: var(--color-border, #E2E8F0);
 }
 
 .bp-card-top {
@@ -344,7 +354,7 @@
 }
 
 .bp-card-name {
-    color: var(--color-primary);
+    color: var(--color-text);
     font-size: 16px;
     display: block;
     margin-top: 2px;
@@ -358,20 +368,25 @@
 }
 
 .toggle-edit-btn {
-    background: #F1F5F9;
-    border: 1px solid #CBD5E1;
+    background: var(--color-primary-bg, #EDE9FE);
+    border: 1px solid var(--color-primary-border, #DDD6FE);
     color: var(--color-primary);
     border-radius: 6px;
     padding: 4px 8px;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.toggle-edit-btn:hover {
+    background: var(--color-primary-border, #DDD6FE);
 }
 
 .delete-fixed-btn {
     background: none;
     border: none;
-    color: #DC2626;
+    color: var(--color-danger, #DC2626);
     cursor: pointer;
     font-size: 14px;
     padding: 2px 4px;
@@ -381,13 +396,14 @@
     font-size: 13px;
     color: var(--color-text);
     line-height: 1.6;
+    margin-bottom: 14px;
 }
 
 .bp-meta-row {
     display: flex;
     justify-content: space-between;
     padding: 4px 0;
-    border-bottom: 1px solid #F1F5F9;
+    border-bottom: 1px solid var(--color-surface-alt, #EEF5F0);
 }
 
 .bp-meta-row--last {
@@ -397,27 +413,69 @@
 }
 
 .bp-meta-limit {
-    color: var(--color-primary);
+    color: var(--color-text);
     font-size: 15px;
 }
 
 .bp-not-set {
-    color: #94A3B8;
+    color: var(--color-text-muted, #6B7280);
 }
 
 .bp-plan-section {
-    background: #fff;
+    background: var(--color-surface, #fff);
     padding: 20px;
     border-radius: 12px;
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border, #E2E8F0);
     margin-bottom: 24px;
 }
 
 .fixed-edit-mode {
     display: none;
     margin-top: 4px;
+    margin-bottom: 14px;
     padding-top: 8px;
-    border-top: 1px dashed #CBD5E1;
+    border-top: 1px dashed var(--color-border, #E2E8F0);
+}
+
+.bp-card-status {
+    margin: auto -16px -16px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--color-border, #E2E8F0);
+    background: var(--input-bg, #F8FAFC);
+    color: var(--color-text-muted, #6B7280);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    line-height: 1.3;
+}
+
+.bp-card-status__label {
+    font-weight: 700;
+}
+
+.bp-card-status__detail {
+    font-weight: 500;
+    text-align: right;
+}
+
+.fixed-item-card.is-paid .bp-card-status {
+    background: var(--color-green-bg, #DCFCE7);
+    border-top-color: var(--color-green-border, #86EFAC);
+    color: var(--color-green-dark, #15803D);
+}
+
+.fixed-item-card.is-penalty-applied .bp-card-status {
+    background: var(--color-danger-bg, #FEF2F2);
+    border-top-color: var(--color-danger-border, #FECACA);
+    color: #991B1B;
+}
+
+.fixed-item-card.is-past-due .bp-card-status {
+    background: var(--color-warning-bg, #FFFBEB);
+    border-top-color: var(--color-warning-border, #FDE68A);
+    color: #92400E;
 }
 
 .bp-edit-actions {
@@ -441,7 +499,7 @@
 .bp-variable-name {
     display: block;
     margin-bottom: 4px;
-    color: var(--color-primary);
+    color: var(--color-text);
 }
 
 .bp-variable-suggested {
@@ -464,7 +522,7 @@
 }
 
 .bp-left--over {
-    color: #DC2626;
+    color: var(--color-danger, #DC2626);
 }
 
 .bp-left--ok {
@@ -501,7 +559,7 @@
 
 .bp-modal-title {
     margin: 0;
-    color: var(--color-primary);
+    color: var(--color-text);
     font-size: 18px;
     font-weight: 700;
 }
@@ -520,10 +578,10 @@
 
 #modalLoanOnlyFields {
     display: none;
-    background: #F8FAFC;
+    background: var(--input-bg, #F8FAFC);
     padding: 14px;
     border-radius: 8px;
-    border: 1px dashed #CBD5E1;
+    border: 1px dashed var(--color-border, #E2E8F0);
     margin-bottom: 16px;
 }
 
@@ -531,7 +589,7 @@
     margin: 0 0 10px;
     font-size: 12px;
     font-weight: 700;
-    color: var(--color-primary);
+    color: var(--color-text);
 }
 
 .bp-modal-footer {

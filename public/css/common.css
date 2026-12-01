@@ -1,32 +1,44 @@
 /* Shared Layout & Color Variables for Budget Pilot Dashboard */
 :root {
-    /* Brand Colors */
-    --color-primary: #101C56;
-    --color-primary-dark: #1E40AF;
-    
+    /* 10% Brand Accent — Vibrant Violet Purple */
+    --color-primary: #7C3AED;
+    --color-primary-dark: #6D28D9;
+    --color-primary-bg: #EDE9FE;
+    --color-primary-border: #DDD6FE;
+
+    /* 30% Financial Emerald Green */
+    --color-green: #16A34A;
+    --color-green-dark: #15803D;
+    --color-green-bg: #DCFCE7;
+    --color-green-border: #86EFAC;
+
     /* Semantic Colors */
     --color-success: #16A34A;
+    --color-success-dark: #15803D;
     --color-success-bg: #DCFCE7;
-    --color-danger: #C2373C;
+    --color-success-border: #86EFAC;
+    --color-danger: #DC2626;
     --color-danger-bg: #FEF2F2;
-    --color-warning: #CA8A04;
-    --color-warning-bg: #FEF9C3;
-    --color-info: #0284C7;
-    --color-info-bg: #E0F2FE;
+    --color-danger-border: #FECACA;
+    --color-warning: #D97706;
+    --color-warning-bg: #FFFBEB;
+    --color-warning-border: #FDE68A;
+    --color-info: #7C3AED;
+    --color-info-bg: #EDE9FE;
 
-    /* Neutrals & Surfaces */
-    --color-bg: #F8F9FB;
+    /* 60% Neutrals & Surfaces */
+    --color-bg: #F6F9F7;
     --color-surface: #FFFFFF;
-    --color-surface-alt: #F3F4F6;
-    --color-border: #E6E9F0;
+    --color-surface-alt: #EEF5F0;
+    --color-border: #E2E8F0;
     --input-bg: #F8FAFC;
     
     /* Text Colors */
-    --color-text: #1B2333;
+    --color-text: #111827;
     --color-text-muted: #6B7280;
     
     /* Global Utilities */
-    --shadow-main: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-main: 0 2px 8px rgba(17, 24, 39, 0.04), 0 1px 2px rgba(17, 24, 39, 0.03);
     --radius-main: 14px;
     
     /* Typography */
@@ -55,7 +67,7 @@ html, body {
 /* Typography */
 h1, h2, h3, h4 {
     font-family: var(--font-title);
-    color: var(--color-primary);
+    color: var(--color-text);
     font-weight: 700;
 }
 
@@ -161,7 +173,7 @@ h1, h2, h3, h4 {
     right: 10px;
     width: 6px;
     height: 6px;
-    background-color: var(--color-success);
+    background-color: var(--color-primary);
     border-radius: 50%;
 }
 
@@ -169,20 +181,20 @@ h1, h2, h3, h4 {
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background-color: var(--color-success);
+    background-color: var(--color-primary);
     color: #FFFFFF;
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: 700;
     cursor: pointer;
-    border: 1px solid var(--color-border);
+    border: 2px solid var(--color-green-bg);
 }
 
 /* Card Containers */
 .card, .stat-card, .sp-card, .admin-table-card, .dashboard-card {
     background-color: var(--color-surface, #FFFFFF);
-    border: 1px solid var(--color-border, #E6E9F0);
+    border: 1px solid var(--color-border, #E2E8F0);
     border-radius: var(--radius-main, 14px);
     padding: 24px;
     box-shadow: 0 1px 2px rgba(0,0,0,0.05);
@@ -200,7 +212,7 @@ h1, h2, h3, h4 {
     font-family: var(--font-title, 'Outfit', 'Poppins', sans-serif);
     font-size: 1.15rem;
     font-weight: 600;
-    color: var(--color-text, #101C56);
+    color: var(--color-text, #111827);
     margin: 0 0 4px 0;
 }
 
@@ -228,7 +240,7 @@ h1, h2, h3, h4 {
     font-size: 0.95rem;
 }
 
-/* Primary Navy Buttons */
+/* Primary CTA Buttons */
 .btn-navy, .btn--primary, .btn-primary {
     display: inline-flex;
     align-items: center;
@@ -239,17 +251,17 @@ h1, h2, h3, h4 {
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.2s ease;
-    background-color: var(--color-primary, #101C56);
+    background-color: var(--color-primary, #7C3AED);
     color: #FFFFFF;
-    border: 1px solid var(--color-primary, #101C56);
+    border: 1px solid var(--color-primary, #7C3AED);
     text-decoration: none;
     font-family: inherit;
     gap: 8px;
 }
 
 .btn-navy:hover, .btn--primary:hover, .btn-primary:hover {
-    opacity: 0.9;
-    border-color: var(--color-primary, #101C56);
+    background-color: var(--color-primary-dark, #6D28D9);
+    border-color: var(--color-primary-dark, #6D28D9);
     transform: translateY(-1px);
     color: #FFFFFF;
 }
@@ -266,26 +278,26 @@ h1, h2, h3, h4 {
     cursor: pointer;
     transition: all 0.2s ease;
     background-color: transparent;
-    color: var(--color-primary, #101C56);
-    border: 1.5px solid var(--color-primary, #101C56);
+    color: var(--color-primary, #7C3AED);
+    border: 1.5px solid var(--color-primary, #7C3AED);
     text-decoration: none;
     gap: 8px;
 }
 
 .btn-outline:hover, .btn--secondary:hover {
-    background-color: var(--color-primary, #101C56);
+    background-color: var(--color-primary, #7C3AED);
     color: #FFFFFF;
     transform: translateY(-1px);
 }
 
 .btn-outline-navy {
-    background-color: white;
-    color: var(--color-primary);
-    border: 1.5px solid var(--color-primary);
+    background-color: var(--color-surface, #FFFFFF);
+    color: var(--color-primary, #7C3AED);
+    border: 1.5px solid var(--color-primary, #7C3AED);
 }
 
 .btn-outline-navy:hover {
-    background-color: rgba(16, 28, 86, 0.04);
+    background-color: var(--color-primary-bg, #EDE9FE);
     transform: translateY(-1px);
 }
 
@@ -319,15 +331,15 @@ h1, h2, h3, h4 {
     box-shadow: 0 1px 2px rgba(0,0,0,0.05);
     width: 90%;
     max-width: 480px;
-    background-color: #ECFDF5;
-    border: 1px solid #A7F3D0;
-    color: #065F46;
+    background-color: var(--color-green-bg, #DCFCE7);
+    border: 1px solid var(--color-green-border, #86EFAC);
+    color: var(--color-green-dark, #15803D);
 }
 
 .top-toast.error {
-    background-color: #FEF2F2;
-    border: 1px solid #FEE2E2;
-    color: #991B1B;
+    background-color: var(--color-danger-bg, #FEF2F2);
+    border: 1px solid var(--color-danger-border, #FECACA);
+    color: var(--color-danger, #DC2626);
 }
 
 .toast-content {

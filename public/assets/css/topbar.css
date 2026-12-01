@@ -11,8 +11,8 @@
   top: 0;
   z-index: 50;
   padding: 12px 24px;
-  background: var(--sb-surface, #FFFFFF);
-  border-bottom: 1px solid var(--sb-line, #E6E9F0);
+  background: var(--color-surface, #FFFFFF);
+  border-bottom: 1px solid var(--color-border, #E2E8F0);
   box-shadow: 0 1px 2px rgba(0,0,0,0.05);
 }
 
@@ -22,11 +22,11 @@
   place-items: center;
   margin-left: -6px;
   border: 0; border-radius: 10px;
-  background: none; color: var(--sb-text, #1B2333);
+  background: none; color: var(--color-text, #111827);
   cursor: pointer;
 }
 .appbar__menu svg { width: 22px; height: 22px; }
-.appbar__menu:hover { background: var(--sb-control, #F5F6F9); }
+.appbar__menu:hover { background: var(--color-primary-bg, #EDE9FE); color: var(--color-primary, #7C3AED); }
 
 .appbar__brand {
   display: none;
@@ -36,13 +36,13 @@
 .appbar__brand img {
   width: 32px; height: 32px; flex: none;
   padding: 2px; border-radius: 8px;
-  background: #fff; border: 1px solid var(--sb-line, #E6E9F0);
+  background: #fff; border: 1px solid var(--color-border, #E2E8F0);
   object-fit: contain;
 }
 .appbar__brand span {
   font-family: var(--sb-font-disp, "Poppins", "Outfit", sans-serif);
   font-weight: 600; font-size: 1rem;
-  color: var(--sb-navy, #101C56); white-space: nowrap;
+  color: var(--sb-navy, #16A34A); white-space: nowrap;
 }
 
 
@@ -59,24 +59,24 @@
   width: 36px; height: 36px; padding: 6px;
   display: grid; place-items: center;
   border: 0; border-radius: 9px; background: none;
-  color: var(--sb-body, #4B5563); cursor: pointer;
+  color: var(--color-text-muted, #6B7280); cursor: pointer;
   transition: background .16s ease, color .16s ease;
 }
 .icon-btn svg { width: 20px; height: 20px; }
-.icon-btn:hover { background: var(--sb-control, #F5F6F9); color: var(--sb-navy, #101C56); }
+.icon-btn:hover { background: var(--color-primary-bg, #EDE9FE); color: var(--color-primary, #7C3AED); }
 
 .appbar__profile { position: relative; cursor: pointer; }
 
 .appbar__avatar {
   width: 36px; height: 36px; border-radius: 50%;
-  background: var(--sb-control, #F5F6F9) center/cover no-repeat;
+  background: var(--color-primary-bg, #EDE9FE) center/cover no-repeat;
   display: grid; place-items: center;
   font-family: var(--sb-font-disp, "Poppins", "Outfit", sans-serif);
   font-weight: 600; font-size: 0.85rem; color: #fff;
-  border: 1px solid var(--sb-line, #E6E9F0);
+  border: 1px solid var(--color-primary-border, #DDD6FE);
   user-select: none;
 }
-.appbar__avatar.has-bg { background-color: var(--sb-navy, #101C56); color: #fff; border-color: var(--sb-navy, #101C56); }
+.appbar__avatar.has-bg { background-color: var(--color-primary, #7C3AED); color: #fff; border: 2px solid var(--color-green-bg, #DCFCE7); }
 
 .dropdown-panel {
   position: absolute;
@@ -84,7 +84,7 @@
   margin-top: 10px;
   width: 200px;
   background: #fff;
-  border: 1px solid var(--sb-line, #E6E9F0);
+  border: 1px solid var(--color-border, #E2E8F0);
   border-radius: 12px;
   box-shadow: 0 1px 2px rgba(0,0,0,0.05);
   display: none;
@@ -98,20 +98,22 @@
   padding: 12px 16px;
   font-weight: 600;
   font-size: 0.85rem;
-  border-bottom: 1px solid var(--sb-line, #E6E9F0);
-  background: var(--sb-control, #FAFAFA);
-  color: var(--sb-text, #1B2333);
+  border-bottom: 1px solid var(--color-border, #E2E8F0);
+  background: var(--color-surface-alt, #EEF5F0);
+  color: var(--color-text, #111827);
 }
 .dropdown-item {
   padding: 10px 16px;
   font-size: 0.85rem;
-  color: var(--sb-text, #1B2333);
+  color: var(--color-text, #111827);
   text-decoration: none;
   display: block;
   cursor: pointer;
-  transition: background .16s ease;
+  transition: background .16s ease, color .16s ease;
 }
-.dropdown-item:hover { background: var(--sb-control, #F5F6F9); color: var(--sb-navy, #101C56); }
+.dropdown-item:hover { background: var(--color-primary-bg, #EDE9FE); color: var(--color-primary, #7C3AED); }
+.dropdown-item--danger { color: var(--color-danger, #DC2626); }
+.dropdown-item--danger:hover { background: var(--color-danger-bg, #FEF2F2); color: var(--color-danger, #DC2626); }
 
 @media (max-width: 960px) {
   .appbar { padding: 12px 18px; }

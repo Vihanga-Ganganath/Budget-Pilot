@@ -132,11 +132,19 @@
     </td>
 
     <td>
-        <?= htmlspecialchars($product['status']) ?>
+        <?php
+            $st = (string)($product['status'] ?? '');
+            $stClass = $st === 'Active' ? 'is-good' : ($st === 'Coming Soon' ? 'is-pending' : ($st === 'Discontinued' ? 'is-bad' : 'is-muted'));
+        ?>
+        <span class="sp-status-pill <?= $stClass ?>"><?= htmlspecialchars($st) ?></span>
     </td>
 
     <td>
-        <?= htmlspecialchars($product['admin_verification']) ?>
+        <?php
+            $av = (string)($product['admin_verification'] ?? '');
+            $avClass = $av === 'Approved' ? 'is-good' : ($av === 'Pending' ? 'is-pending' : ($av === 'Rejected' ? 'is-bad' : 'is-muted'));
+        ?>
+        <span class="sp-status-pill <?= $avClass ?>"><?= htmlspecialchars($av) ?></span>
     </td>
 
     <td>

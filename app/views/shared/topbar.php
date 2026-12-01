@@ -81,12 +81,12 @@ if (!$initials) $initials = strtoupper(substr($userRole, 0, 1));
           <div class="dropdown-header"><?php echo htmlspecialchars($userName); ?></div>
           <?php if ($userRole === 'admin'): ?>
             <a href="<?php echo URLROOT; ?>/admin/settings" class="dropdown-item">Settings</a>
-            <a href="<?php echo URLROOT; ?>/admin/logout" class="dropdown-item" style="color: #C2373C;">Logout</a>
+            <a href="<?php echo URLROOT; ?>/admin/logout" class="dropdown-item dropdown-item--danger">Logout</a>
           <?php elseif ($userRole === 'supplier'): ?>
-            <a href="<?php echo URLROOT; ?>/supplier/logout" class="dropdown-item" style="color: #C2373C;">Logout</a>
+            <a href="<?php echo URLROOT; ?>/supplier/logout" class="dropdown-item dropdown-item--danger">Logout</a>
           <?php else: ?>
             <a href="<?php echo URLROOT; ?>/customer/settings" class="dropdown-item">Settings</a>
-            <a href="<?php echo URLROOT; ?>/customer/logout" class="dropdown-item" style="color: #C2373C;">Logout</a>
+            <a href="<?php echo URLROOT; ?>/customer/logout" class="dropdown-item dropdown-item--danger">Logout</a>
           <?php endif; ?>
       </div>
     </div>

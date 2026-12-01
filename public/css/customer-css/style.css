@@ -5,23 +5,23 @@
    ========================================================================== */
 
 :root{
-  --color-primary:#101C56;
-  --color-primary-dark:#070C33;
-  --navy-mid:#16215E;
-  --lime:#9BEE95;
-  --lime-deep:#6FD86B;
-  --color-success:#22A45D;
-  --amber:#E0A33A;
+  --color-primary:#7C3AED;
+  --color-primary-dark:#6D28D9;
+  --navy-mid:#5B21B6;
+  --lime:#DCFCE7;
+  --lime-deep:#86EFAC;
+  --color-success:#16A34A;
+  --amber:#D97706;
 
-  --paper:#F5F7FA;
+  --paper:#F6F9F7;
   --color-surface:#FFFFFF;
-  --color-border:#E6E9F0;
+  --color-border:#E2E8F0;
   --line-dark:rgba(255,255,255,.14);
 
-  --color-text:#101C56;
-  --color-text-muted:#4B5563;
-  --color-text-muted:#8A92A0;
-  --on-navy:#C6CCE8;
+  --color-text:#111827;
+  --color-text-muted:#6B7280;
+  --color-text-muted:#6B7280;
+  --on-navy:#EDE9FE;
 
   --font-title:"Poppins","Segoe UI",sans-serif;
   --font-sans:"Inter","Segoe UI",Arial,sans-serif;
@@ -75,7 +75,7 @@ h1,h2,h3,h4{margin:0;font-family:var(--font-title);color:var(--color-text);line-
   transition:background .18s ease,color .18s ease,border-color .18s ease,transform .18s ease;
 }
 .btn--lg{padding:15px 26px;font-size:1rem;}
-.btn--lime{background:var(--lime);color:#0C2A18;}
+.btn--lime{background:var(--lime);color:#15803D;}
 .btn--lime:hover{background:var(--lime-deep);transform:translateY(-2px);}
 .btn--outline{border-color:rgba(255,255,255,.34);color:#fff;}
 .btn--outline:hover{border-color:#fff;background:rgba(255,255,255,.08);}
@@ -374,24 +374,24 @@ h1,h2,h3,h4{margin:0;font-family:var(--font-title);color:var(--color-text);line-
   width:44px;height:44px;
   display:grid;place-items:center;
   border-radius:12px;
-  background:#EEF1F8;color:var(--color-primary);
+  background:#EDE9FE;color:var(--color-primary);
   margin-bottom:18px;
 }
 .tile svg{width:22px;height:22px;}
-.tile--mint{background:#E3F7E9;color:var(--color-success);}
+.tile--mint{background:#DCFCE7;color:var(--color-success);}
 .tile--ghost{background:rgba(255,255,255,.12);color:var(--lime);}
 
 .fcard__title{font-size:1.22rem;font-weight:600;margin-bottom:8px;}
 .fcard__title--light{color:#fff;}
 .fcard__text{margin:0;font-size:.96rem;}
-.fcard__text--light{color:#BFC7E6;}
+.fcard__text--light{color:#DDD6FE;}
 .fcard__fine{margin:14px 0 0;font-size:.82rem;color:var(--color-text-muted);}
 
 /* mini budget bars */
 .minibars{margin-top:22px;display:flex;flex-direction:column;gap:11px;}
 .minibars li{display:grid;grid-template-columns:78px 1fr 42px;align-items:center;gap:12px;}
 .minibars__label{font-size:.82rem;color:var(--color-text-muted);}
-.minibars__track{height:8px;border-radius:999px;background:#EDF0F6;overflow:hidden;}
+.minibars__track{height:8px;border-radius:999px;background:#EEF5F0;overflow:hidden;}
 .minibars__track i{
   display:block;height:100%;width:var(--w);
   border-radius:999px;background:var(--color-primary);
@@ -406,9 +406,9 @@ h1,h2,h3,h4{margin:0;font-family:var(--font-title);color:var(--color-text);line-
 .compare__row{
   display:flex;justify-content:space-between;align-items:center;gap:10px;
   padding:10px 13px;border-radius:9px;
-  background:#F4F6FA;font-size:.85rem;
+  background:#F8FAFC;font-size:.85rem;
 }
-.compare__row--win{background:#E3F7E9;color:#14653C;font-weight:600;}
+.compare__row--win{background:#DCFCE7;color:#15803D;font-weight:600;}
 .compare__unit{font-family:var(--font-mono);font-size:.78rem;}
 
 .bars{display:flex;align-items:flex-end;gap:9px;height:82px;margin-top:24px;}
@@ -471,7 +471,7 @@ h1,h2,h3,h4{margin:0;font-family:var(--font-title);color:var(--color-text);line-
 .subscribe__btn{
   padding:11px 16px;
   border:0;border-radius:9px;
-  background:var(--lime);color:#0C2A18;
+  background:var(--lime);color:#15803D;
   font-family:inherit;font-size:.85rem;font-weight:600;cursor:pointer;
 }
 .subscribe__btn:hover{background:var(--lime-deep);}
@@ -561,7 +561,7 @@ h1,h2,h3,h4{margin:0;font-family:var(--font-title);color:var(--color-text);line-
 .doc__code{
   font-family:var(--font-mono);font-size:.88em;
   padding:1px 6px;border-radius:5px;
-  background:#EEF1F8;color:var(--color-primary);
+  background:#EDE9FE;color:var(--color-primary);
 }
 
 .doc__foot{
@@ -615,7 +615,7 @@ h1,h2,h3,h4{margin:0;font-family:var(--font-title);color:var(--color-text);line-
   }
   .topnav__auth a.btn{border-bottom:1px solid transparent;padding:13px 20px;}
   .topnav__auth a.btn--outline{border-color:rgba(255,255,255,.34);color:#fff;}
-  .topnav__auth a.btn--lime{color:#0C2A18;}
+  .topnav__auth a.btn--lime{color:#15803D;}
 }
 
 /* Phones: no room for the two buttons beside the logo, so they move into the panel. */

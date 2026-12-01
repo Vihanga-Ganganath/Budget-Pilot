@@ -64,8 +64,8 @@ $query = function ($overrides = []) use ($f) {
                             <td><?= $esc($product['category_name'] ?: 'Uncategorized') ?><div class="pm-muted"><?= $esc($product['supplier_name'] ?: 'Unknown supplier') ?></div>
                                 <div class="pm-muted"><?= $esc($product['supplier_email']) ?></div>
                             </td>
-                            <td><?= $complete ? 'Complete' : 'Incomplete' ?></td>
-                            <td><strong><?= $esc($product['admin_verification']) ?></strong></td>
+                            <td><span class="pm-data-pill <?= $complete ? 'is-complete' : 'is-incomplete' ?>"><?= $complete ? 'Complete' : 'Incomplete' ?></span></td>
+                            <td><strong class="pm-verdict is-<?= strtolower($esc($product['admin_verification'])) ?>"><?= $esc($product['admin_verification']) ?></strong></td>
                             <td><?= $esc($product['created_at']) ?></td>
                             <td><?php if ($product['admin_verification'] === 'Pending'): ?><div class="pm-actions">
                                         <form method="post" action="<?= $esc(URLROOT . '/admin/moderateProduct') ?>" onsubmit="return confirm('Approve this product?')"><input type="hidden" name="csrf" value="<?= $esc($data['csrf']) ?>"><input type="hidden" name="id" value="<?= (int)$product['id'] ?>"><input type="hidden" name="action" value="approve"><button class="pm-btn" type="submit" <?= !$complete ? 'disabled title="Incomplete product"' : '' ?>>Approve</button></form>

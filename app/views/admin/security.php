@@ -52,7 +52,7 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
                             <td><?= $esc($alert['email']) ?><br><small><?= $esc($alert['role']) ?></small></td>
                             <td><?= $esc($alert['ip_address']) ?></td>
                             <td><?= (int)$alert['attempts'] ?></td>
-                            <td><?= $alert['resolved'] ? 'Reviewed' : 'Needs review' ?></td>
+                            <td><span class="sec-badge <?= $alert['resolved'] ? 'is-ok' : 'is-warn' ?>"><?= $alert['resolved'] ? 'Reviewed' : 'Needs review' ?></span></td>
                             <td><?php if (!$alert['resolved']): ?><form method="post" action="<?= URLROOT ?>/admin/resolveSecurityAlert"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="email" value="<?= $esc($alert['email']) ?>"><input type="hidden" name="role" value="<?= $esc($alert['role']) ?>"><input type="hidden" name="ip" value="<?= $esc($alert['ip_address']) ?>"><button type="submit" class="btn security-btn-review">Mark Reviewed</button></form><?php else: ?>—<?php endif; ?></td>
                         </tr><?php endforeach; ?>
                 </tbody>
@@ -84,7 +84,7 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
                             <td><?= $esc($entry['email']) ?></td>
                             <td><?= $esc($entry['role']) ?></td>
                             <td><?= $esc($entry['ip_address']) ?></td>
-                            <td><?= $entry['successful'] ? 'Success' : 'Failed' ?></td>
+                            <td><span class="sec-badge <?= $entry['successful'] ? 'is-ok' : 'is-fail' ?>"><?= $entry['successful'] ? 'Success' : 'Failed' ?></span></td>
                         </tr><?php endforeach; ?>
                 </tbody>
             </table>

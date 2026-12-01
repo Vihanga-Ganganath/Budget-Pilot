@@ -46,7 +46,7 @@
 
 .report-card {
     background: #fff;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--color-border);
     border-radius: 12px;
     padding: 20px;
     min-width: 0;
@@ -70,12 +70,26 @@
 .report-number {
     font-size: 1.65rem;
     font-weight: 750;
-    color: #152441;
+    color: var(--color-text);
     overflow-wrap: anywhere;
 }
 
+.report-card:nth-child(4),
+.report-card:nth-child(5) {
+    border-top: 3px solid var(--color-green);
+}
+
+.report-card:nth-child(4) .report-number,
+.report-card:nth-child(5) .report-number {
+    color: var(--color-green);
+}
+
+.report-card:nth-child(7) .report-number {
+    color: var(--color-primary);
+}
+
 .report-muted {
-    color: #64748b;
+    color: var(--color-text-muted);
     font-size: .85rem;
 }
 
@@ -99,30 +113,67 @@
 .report-table th,
 .report-table td {
     padding: 11px 9px;
-    border-bottom: 1px solid #e5e7eb;
+    border-bottom: 1px solid var(--color-border);
     text-align: left;
 }
 
 .report-table th {
-    color: #475569;
+    color: var(--color-text-muted);
 }
 
 .report-bar {
     height: 10px;
     border-radius: 6px;
-    background: #e2e8f0;
+    background: var(--color-surface-alt);
     overflow: hidden;
 }
 
 .report-bar span {
     display: block;
     height: 100%;
-    background: #2563eb;
+    background: var(--color-green);
+}
+
+.report-status-pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: capitalize;
+}
+
+.report-status-pill.is-active {
+    background: var(--color-green-bg);
+    color: var(--color-green-dark);
+    border: 1px solid var(--color-green-border);
+}
+
+.report-status-pill.is-pending {
+    background: var(--color-warning-bg);
+    color: #92400E;
+    border: 1px solid var(--color-warning-border);
+}
+
+.report-status-pill.is-suspended {
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+    border: 1px solid var(--color-danger-border);
+}
+
+.report-panels .report-card:nth-child(2) .report-table td:last-child {
+    color: var(--color-green-dark);
+    font-weight: 700;
+}
+
+.report-card-mt .report-table td:nth-child(2) {
+    color: var(--color-green-dark);
+    font-weight: 600;
 }
 
 .report-note {
     margin: 12px 0;
-    color: #64748b;
+    color: var(--color-text-muted);
     font-size: .85rem;
 }
 

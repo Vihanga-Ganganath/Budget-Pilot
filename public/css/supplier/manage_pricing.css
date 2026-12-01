@@ -12,7 +12,7 @@
 }
 
 .pricing-hero-card {
-    background: var(--color-primary);
+    background: var(--color-green-dark);
     color: #fff;
     padding: 24px;
     border-radius: var(--radius-main);
@@ -55,12 +55,12 @@
     background: #fff;
     padding: 24px;
     border-radius: var(--radius-main);
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
 }
 
 .pricing-form-title {
     margin: 0 0 24px 0;
-    color: var(--color-primary);
+    color: var(--color-text);
     font-size: 18px;
 }
 
@@ -76,13 +76,13 @@
     display: block;
     margin-bottom: 8px;
     font-weight: 600;
-    color: var(--color-primary);
+    color: var(--color-text);
 }
 
 .pricing-input {
     width: 100%;
     padding: 10px 14px;
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
     border-radius: 8px;
     color: var(--color-text);
 }
@@ -97,8 +97,8 @@
 
 .pricing-btn-submit {
     width: 100%;
-    background: var(--color-success);
-    border: 1px solid var(--color-success);
+    background: var(--color-primary);
+    border: 1px solid var(--color-primary);
     color: #fff;
     padding: 14px;
     border-radius: 8px;
@@ -110,13 +110,13 @@
 .pricing-table-card {
     background: #fff;
     border-radius: var(--radius-main);
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
     overflow: hidden;
 }
 
 .pricing-table-head {
     padding: 24px;
-    border-bottom: 1px solid #CBD5E1;
+    border-bottom: 1px solid var(--color-border);
 }
 
 .pricing-table {
@@ -125,13 +125,13 @@
 }
 
 .pricing-table thead tr {
-    border-bottom: 2px solid #CBD5E1;
-    background: #f8f9fa;
+    border-bottom: 2px solid var(--color-border);
+    background: var(--input-bg);
 }
 
 .pricing-table th {
     padding: 16px;
-    color: var(--color-primary);
+    color: var(--color-text);
     font-weight: 600;
     text-align: left;
 }
@@ -143,15 +143,15 @@
 .pricing-table td {
     padding: 16px;
     color: var(--color-text);
-    border-bottom: 1px solid #CBD5E1;
+    border-bottom: 1px solid var(--color-border);
 }
 
 .pricing-table tr.is-active-row {
-    background: rgba(16, 185, 129, 0.05);
+    background: #F0FDF4;
 }
 
 .pricing-badge-scheduled {
-    background: rgba(30, 41, 59, 0.1);
+    background: var(--color-primary-bg);
     color: var(--color-primary);
     font-weight: 600;
     font-size: 12px;
@@ -161,29 +161,29 @@
 }
 
 .pricing-badge-active {
-    background: rgba(16, 185, 129, 0.1);
-    color: var(--color-success);
+    background: var(--color-green-bg);
+    color: var(--color-green);
     font-weight: 600;
     font-size: 12px;
     padding: 6px 10px;
     border-radius: 4px;
-    border: 1px solid var(--color-success);
+    border: 1px solid var(--color-green);
 }
 
 .pricing-badge-past {
-    background: #f1f5f9;
+    background: var(--color-surface-alt);
     color: var(--color-text-muted);
     font-weight: 600;
     font-size: 12px;
     padding: 6px 10px;
     border-radius: 4px;
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
 }
 
 .pricing-btn-cancel {
     background: transparent;
     border: none;
-    color: var(--color-primary);
+    color: var(--color-danger);
     font-weight: 600;
     cursor: pointer;
     text-decoration: underline;

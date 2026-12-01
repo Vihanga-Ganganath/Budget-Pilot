@@ -79,7 +79,7 @@
   font-family:var(--font-sans);font-size:.68rem;font-weight:600;
   letter-spacing:.04em;color:var(--color-text-muted);
 }
-.tagpill--main{background:var(--lime);color:#14532D;}
+.tagpill--main{background:var(--color-green-bg);color:var(--color-green-dark);}
 
 /* ---------- Filter chips ---------- */
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;}
@@ -145,9 +145,9 @@
 
 /* Household Management Component Rules */
 .household-flash {
-    background: #DCFCE7;
-    border: 1px solid #BDE6CE;
-    color: #166534;
+    background: var(--color-green-bg);
+    border: 1px solid var(--color-green-border);
+    color: var(--color-green-dark);
     padding: 12px 16px;
     border-radius: 8px;
     margin: 0 0 20px;
@@ -170,7 +170,7 @@
     background: #fff;
     padding: 20px;
     border-radius: var(--radius-main);
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
 }
 
 .household-stat-label {
@@ -184,11 +184,15 @@
 .household-stat-value {
     font-size: 28px;
     font-weight: 700;
+    color: var(--color-text);
+}
+
+.household-stat-value.is-primary {
     color: var(--color-primary);
 }
 
 .household-stat-value.is-over {
-    color: #DC2626;
+    color: var(--color-danger);
 }
 
 .household-stat-value.is-ok {
@@ -199,7 +203,7 @@
     background: #fff;
     padding: 24px;
     border-radius: var(--radius-main);
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
     margin-bottom: 24px;
 }
 
@@ -216,7 +220,7 @@
 }
 
 .household-table thead tr {
-    border-bottom: 2px solid #CBD5E1;
+    border-bottom: 2px solid var(--color-border);
 }
 
 .household-table th {
@@ -233,11 +237,11 @@
 .household-table td {
     padding: 16px 12px;
     color: var(--color-text);
-    border-bottom: 1px solid #CBD5E1;
+    border-bottom: 1px solid var(--color-border);
 }
 
 .household-table td.cell-name {
-    color: var(--color-primary);
+    color: var(--color-text);
     font-weight: 600;
 }
 
@@ -247,8 +251,8 @@
 
 .household-btn-edit {
     display: inline-block;
-    background: transparent;
-    border: 1px solid var(--color-primary);
+    background: var(--color-primary-bg);
+    border: 1px solid var(--color-primary-border);
     color: var(--color-primary);
     padding: 6px 12px;
     border-radius: 6px;
@@ -263,8 +267,8 @@
 
 .household-btn-remove {
     background: transparent;
-    border: 1px solid #DC2626;
-    color: #DC2626;
+    border: none;
+    color: var(--color-danger);
     padding: 6px 12px;
     border-radius: 6px;
     cursor: pointer;
@@ -306,13 +310,13 @@
     display: block;
     margin-bottom: 8px;
     font-weight: 600;
-    color: var(--color-primary);
+    color: var(--color-text);
 }
 
 .household-modal-input {
     width: 100%;
     padding: 10px 14px;
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
     border-radius: 8px;
     color: var(--color-text);
 }
@@ -325,7 +329,7 @@
 
 .household-modal-btn-cancel {
     background: transparent;
-    border: 1px solid #CBD5E1;
+    border: 1px solid var(--color-border);
     color: var(--color-text-muted);
     padding: 10px 20px;
     border-radius: 8px;
@@ -334,8 +338,8 @@
 }
 
 .household-modal-btn-save {
-    background: var(--color-success);
-    border: 1px solid var(--color-success);
+    background: var(--color-primary);
+    border: 1px solid var(--color-primary);
     color: #fff;
     padding: 10px 24px;
     border-radius: 8px;
@@ -344,8 +348,8 @@
 }
 
 .household-btn-add {
-    background: var(--color-success);
-    border: 1px solid var(--color-success);
+    background: var(--color-primary);
+    border: 1px solid var(--color-primary);
     color: #fff;
     padding: 10px 20px;
     border-radius: 8px;
