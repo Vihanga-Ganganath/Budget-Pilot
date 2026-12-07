@@ -1,0 +1,54 @@
+BUDGET PILOT — SUPPLIER MODULE INTEGRATION NOTES
+
+This archive is based on the newer Budget-Pilot-main project and updates only the Supplier module implementation.
+Customer, Admin, shared controllers/models/views, the shared sidebar, and the newer Supplier login/registration pages are retained from that project.
+
+Supplier files updated:
+- app/Controllers/SupplierController.php
+- app/Models/Product.php
+- app/views/supplier/overview.php
+- app/views/supplier/catalog.php
+- app/views/supplier/addProduct.php
+- app/views/supplier/edit-product.php
+- app/views/supplier/analytics.php
+- app/views/supplier/manage_pricing.php
+- app/views/supplier/promotions.php
+- app/views/supplier/verification.php
+- database/migrations/supplier_module_migration.sql
+- storage/.htaccess and storage/supplier_documents/.htaccess
+
+Main integration points:
+- The Supplier controller retains the newer project's SecurityAudit login logging.
+- Product categories are loaded from product_categories; no hardcoded category IDs are used.
+- Add/Edit/Delete and pricing/promotions/verification POST actions use the Supplier CSRF token.
+- Edit Product updates only the variant displayed by the form and logs price/inventory changes.
+- Analytics reads product_analytics_log and product_reviews. In the supplied newer application source, I found no Customer-side INSERTs into these tables, so view/cart/review metrics will stay at zero until the Customer integration records these events. The Supplier analytics page itself still loads and reports products/category counts.
+- Compliance documents are stored under storage/supplier_documents, not inside the public web directory.
+
+DATABASE REQUIREMENTS
+The supplied newer project ZIP did not contain an SQL schema export. The file datainserts.txt.txt contains user INSERT statements only; it does not create tables. Therefore, this archive cannot certify compatibility with the teammate's final database yet.
+
+The Supplier module expects the final database to include the application's core tables/columns used by Product.php, including:
+- users (id, role, name, email, phone_number, account_status)
+- products (id, supplier_id, category_id, name, description, ingredients, nutritional_value, document_url, status, admin_verification)
+- product_categories (id, name)
+- product_variants (id, product_id, variant_name, sku, price, stock_quantity, is_hidden)
+- product_images (id, variant_id, image_url, image_type)
+- promotions and promotion_products with fields used in the original project schema
+- inventory_logs (variant_id, change_amount, reason)
+- brands_companies (user_id, company_name, business_information, verification_status)
+- product_analytics_log (product_id, action_type, action_timestamp)
+- product_reviews (product_id, rating)
+
+Run database/migrations/supplier_module_migration.sql after confirming the base tables exist. It creates:
+- supplier_price_history
+- supplier_documents
+
+The migration uses CREATE TABLE IF NOT EXISTS. If the teammate's final DB already contains these tables, it will leave them in place.
+
+IMPORTANT: Before final submission, compare this requirements list with an SQL export of the actual final database and run the Supplier pages against that database. This archive was syntax-checked, but no live database connection was available here.
+
+SERVER REQUIREMENTS
+- Enable PHP `fileinfo` (`extension=fileinfo`) for MIME-type checks on image/document uploads.
+- Ensure `public/uploads/products/` and `storage/supplier_documents/` are writable by the web server.
+- PHP upload limits should allow files up to 5 MB (for example, `upload_max_filesize` and `post_max_size` at least 6M).

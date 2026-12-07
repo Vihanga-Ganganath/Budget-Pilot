@@ -3,6 +3,7 @@ $product = $data['product'];
 $spActive = 'catalog';
 $spActiveLink = true;
 $pageCss = ['supplier/supplier', 'supplier/edit-product'];
+$categories = $data['categories'] ?? [];
 require APPROOT . '/Views/shared/header.php';
 ?>
 
@@ -13,10 +14,12 @@ require APPROOT . '/Views/shared/header.php';
             <p class="edit-product-desc-lead">
                 Update the product information below.
             </p>
+            <?php if (!empty($data['status'])): ?><p class="small" role="status">Please check the form values or refresh the page and try again.</p><?php endif; ?>
 
             <form method="POST"
                 enctype="multipart/form-data"
                 action="<?php echo URLROOT; ?>/supplier/editProduct/<?php echo $product['id']; ?>">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken'] ?? '') ?>">
 
                 <!-- Product Name -->
                 <div class="edit-product-group">
@@ -42,7 +45,7 @@ require APPROOT . '/Views/shared/header.php';
                     </div>
 
                     <div>
-                        <label>Price (USD $) *</label>
+                        <label>Price (LKR) *</label>
                         <input
                             class="input w-100"
                             type="number"
@@ -68,19 +71,13 @@ require APPROOT . '/Views/shared/header.php';
                 <!-- Category -->
                 <div class="edit-product-group">
                     <label>Category *</label>
-                    <select
-                        class="input w-100"
-                        name="category_id"
-                        required>
-
+                    <select class="input w-100" name="category_id" required>
                         <option value="">Select Category</option>
-                        <option value="1" <?php echo $product['category_id'] == 1 ? 'selected' : ''; ?>>Detergents &amp; Cleaning</option>
-                        <option value="2" <?php echo $product['category_id'] == 2 ? 'selected' : ''; ?>>Personal Care</option>
-                        <option value="3" <?php echo $product['category_id'] == 3 ? 'selected' : ''; ?>>Packaged Food</option>
-                        <option value="4" <?php echo $product['category_id'] == 4 ? 'selected' : ''; ?>>Cooking Essentials</option>
-                        <option value="5" <?php echo $product['category_id'] == 5 ? 'selected' : ''; ?>>Beverages</option>
-                        <option value="6" <?php echo $product['category_id'] == 6 ? 'selected' : ''; ?>>Snacks &amp; Spreads</option>
-                        <option value="7" <?php echo $product['category_id'] == 7 ? 'selected' : ''; ?>>Household Consumables</option>
+                        <?php foreach ($categories as $category): ?>
+                            <option value="<?= (int)$category['id'] ?>" <?= (int)$product['category_id'] === (int)$category['id'] ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($category['name']) ?>
+                            </option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
 
