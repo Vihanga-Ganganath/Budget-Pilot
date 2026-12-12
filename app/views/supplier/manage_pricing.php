@@ -1,107 +1,91 @@
-<?php $pageCss = ['supplier/supplier', 'supplier/manage_pricing']; require APPROOT . '/Views/shared/header.php'; ?>
-<main class="main-content">
-<header class="content-header pricing-header">
-    <div class="header-left">
-        <a href="<?php echo URLROOT; ?>/supplier/catalog" class="pricing-back-link">&larr; Back to Catalog</a>
-        <h2 class="page-title pricing-title">Manage Pricing: Organic Whole Milk</h2>
-        <p class="page-subtitle pricing-subtitle">Schedule future price changes and view pricing history.</p>
-    </div>
-</header>
+<?php
+$spActive = 'pricing';
+$spActiveLink = false;
+$pageCss = ['supplier/supplier', 'supplier/manage_pricing'];
+require APPROOT . '/Views/shared/header.php';
+$variants = $data['variants'] ?? [];
+$history = $data['priceHistory'] ?? [];
+?>
 
-<!-- Top Section: Current Price -->
-<section class="dashboard-card pricing-hero">
-    <span class="pricing-hero-label">Current Active Price</span>
-    <strong class="pricing-hero-value">$4.99</strong>
-    <span class="pricing-hero-sub">Effective since Sep 01, 2026</span>
+<div class="toolbar">
+    <div>
+        <h1 class="page-title">Pricing &amp; Inventory</h1>
+        <p class="subtitle">Update product variant prices and stock quantities. Every change is recorded.</p>
+    </div>
+    <a class="btn" href="<?= URLROOT ?>/supplier/catalog">Back to Product Catalog</a>
+</div>
+
+<?php if (!empty($data['flash'])): ?>
+    <div class="card" style="margin:16px 0;border-left:4px solid <?= ($data['flashType'] ?? '') === 'success' ? '#16A34A' : '#B91C1C' ?>;">
+        <?= htmlspecialchars($data['flash']) ?>
+    </div>
+<?php endif; ?>
+
+<section class="card" style="margin-top:20px;">
+    <div class="toolbar">
+        <div>
+            <h2 class="section-title">Your Product Variants</h2>
+            <p class="section-sub">Edit the price and available stock for each variant.</p>
+        </div>
+        <span class="pill blue"><?= count($variants) ?> variants</span>
+    </div>
+    <?php if ($variants): ?>
+        <div style="display:grid;gap:14px;margin-top:18px;">
+            <?php foreach ($variants as $variant): ?>
+                <form method="POST" action="<?= URLROOT ?>/supplier/manage_pricing" class="card" style="padding:16px;border:1px solid #E2E8F0;">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
+                    <input type="hidden" name="variant_id" value="<?= (int)$variant['variant_id'] ?>">
+                    <input type="hidden" name="action" value="update_variant">
+                    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+                        <div>
+                            <strong><?= htmlspecialchars($variant['product_name']) ?></strong>
+                            <div class="small"><?= htmlspecialchars($variant['variant_name']) ?> · SKU: <?= htmlspecialchars($variant['sku']) ?></div>
+                            <div class="small"><?= htmlspecialchars($variant['category_name'] ?? 'Uncategorized') ?></div>
+                        </div>
+                        <span class="pill <?= (int)$variant['is_hidden'] ? 'red' : 'green' ?>"><?= (int)$variant['is_hidden'] ? 'Hidden variant' : 'Visible variant' ?></span>
+                    </div>
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;">
+                        <label>Price
+                            <input class="input" type="number" name="price" min="0" step="0.01" required value="<?= htmlspecialchars((string)$variant['price']) ?>">
+                        </label>
+                        <label>Stock quantity
+                            <input class="input" type="number" name="stock_quantity" min="0" step="1" required value="<?= (int)$variant['stock_quantity'] ?>">
+                        </label>
+                        <label>Reason for change
+                            <input class="input" type="text" name="reason" maxlength="255" placeholder="e.g. Supplier price revision / restock">
+                        </label>
+                        <button class="btn primary" type="submit">Save Changes</button>
+                    </div>
+                </form>
+            <?php endforeach; ?>
+        </div>
+    <?php else: ?>
+        <p class="small">You haven't added any product variants yet.</p>
+    <?php endif; ?>
 </section>
 
-<div class="pricing-grid">
-    <!-- Left: Scheduling Form -->
-    <div>
-        <section class="dashboard-card pricing-card">
-            <h3 class="pricing-card-title">Schedule Price Change</h3>
-            <form>
-                <div class="pricing-group">
-                    <label class="pricing-label">New Price ($)</label>
-                    <input type="number" step="0.01" placeholder="5.49" class="pricing-input">
-                </div>
-                
-                <div class="pricing-group">
-                    <label class="pricing-label">Effective Start Date</label>
-                    <input type="date" class="pricing-input">
-                </div>
-
-                <div class="pricing-group mb-24">
-                    <label class="pricing-label">End Date (Optional)</label>
-                    <input type="date" class="pricing-input">
-                    <span class="pricing-hint">Leave blank for a permanent price change.</span>
-                </div>
-                
-                <button type="button" class="btn pricing-btn-submit">Schedule Price</button>
-            </form>
-        </section>
+<section class="card" style="margin-top:22px;">
+    <h2 class="section-title">Price Change History</h2>
+    <p class="section-sub">A record is saved whenever a variant price changes.</p>
+    <div style="overflow-x:auto;margin-top:14px;">
+        <table style="width:100%;">
+            <thead><tr><th>PRODUCT</th><th>VARIANT / SKU</th><th>OLD PRICE</th><th>NEW PRICE</th><th>REASON</th><th>CHANGED</th></tr></thead>
+            <tbody>
+            <?php if ($history): foreach ($history as $row): ?>
+                <tr>
+                    <td><?= htmlspecialchars($row['product_name']) ?></td>
+                    <td><?= htmlspecialchars($row['variant_name']) ?><div class="small"><?= htmlspecialchars($row['sku']) ?></div></td>
+                    <td><?= number_format((float)$row['old_price'], 2) ?></td>
+                    <td><?= number_format((float)$row['new_price'], 2) ?></td>
+                    <td><?= htmlspecialchars($row['change_reason'] ?? '-') ?></td>
+                    <td><?= htmlspecialchars(date('Y-m-d H:i', strtotime($row['changed_at']))) ?></td>
+                </tr>
+            <?php endforeach; else: ?>
+                <tr><td colspan="6" style="text-align:center;">No price changes recorded yet.</td></tr>
+            <?php endif; ?>
+            </tbody>
+        </table>
     </div>
+</section>
 
-    <!-- Right: Table -->
-    <div>
-        <section class="dashboard-card pricing-card-flush">
-            <div class="pricing-card-header">
-                <h3 class="pricing-card-title m-0">Pricing History &amp; Scheduled</h3>
-            </div>
-            
-            <div class="pricing-table-wrap">
-                <table class="pricing-table">
-                    <thead>
-                        <tr>
-                            <th class="text-left">Status</th>
-                            <th class="text-right">Price</th>
-                            <th class="text-left">Start Date</th>
-                            <th class="text-left">End Date</th>
-                            <th class="text-right">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <!-- Scheduled -->
-                        <tr>
-                            <td>
-                                <span class="pricing-badge-scheduled">Scheduled</span>
-                            </td>
-                            <td class="text-right text-primary font-bold">$5.49</td>
-                            <td class="font-date">Nov 01, 2026</td>
-                            <td class="font-date text-muted">--</td>
-                            <td class="text-right">
-                                <button class="btn pricing-btn-cancel">Cancel</button>
-                            </td>
-                        </tr>
-                        <!-- Active -->
-                        <tr class="pricing-row-active">
-                            <td>
-                                <span class="pricing-badge-active">Active</span>
-                            </td>
-                            <td class="text-right text-primary font-bold">$4.99</td>
-                            <td class="font-date">Sep 01, 2026</td>
-                            <td class="font-date">Oct 31, 2026</td>
-                            <td class="text-right">
-                                <span class="text-muted fs-13">--</span>
-                            </td>
-                        </tr>
-                        <!-- Past -->
-                        <tr>
-                            <td>
-                                <span class="pricing-badge-past">Past</span>
-                            </td>
-                            <td class="text-right text-muted font-bold">$5.25</td>
-                            <td class="font-date text-muted">Jan 15, 2026</td>
-                            <td class="font-date text-muted">Aug 31, 2026</td>
-                            <td class="text-right">
-                                <span class="text-muted fs-13">--</span>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-    </div>
-</div>
-</main>
 <?php require APPROOT . '/Views/shared/footer.php'; ?>

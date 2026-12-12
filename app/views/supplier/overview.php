@@ -1,156 +1,131 @@
-<?php $spActive = 'overview'; $spActiveLink = false; $pageCss = 'supplier/supplier'; ?>
-<?php require APPROOT . '/Views/shared/header.php'; ?>
 
-    <h1 class="page-title">Brand Overview</h1>
-    <p class="subtitle">Manage your market presence and catalog health.</p>
+<?php
+$spActive = 'overview';
+$spActiveLink = false;
 
-    <!-- Admin Notices (read-only for suppliers) -->
-    <section class="card supplier-notices" aria-labelledby="supplierNoticesTitle">
-      <div class="toolbar">
-        <div>
-          <h2 class="section-title" id="supplierNoticesTitle"> Notices &amp; Announcements</h2>
-          <div class="section-sub">Important updates shared by the Budget Pilot admin team</div>
-        </div>
-        <?php if (!empty($data['notices'])): ?>
-          <span class="pill blue"><?php echo count($data['notices']); ?> ACTIVE</span>
-        <?php endif; ?>
-      </div>
+$products = $data['products'] ?? [];
+$notices = $data['notices'] ?? [];
 
-      <?php if (!empty($data['notices'])): ?>
-        <div class="supplier-notice-list">
-          <?php foreach ($data['notices'] as $notice): ?>
-            <article class="supplier-notice-item">
-              <div class="supplier-notice-icon">!</div>
-              <div class="supplier-notice-body">
-                <div class="supplier-notice-head">
-                  <strong><?php echo htmlspecialchars($notice->title); ?></strong>
-                  <span class="pill green"><?php echo $notice->audience === 'all' ? 'EVERYONE' : 'SUPPLIERS'; ?></span>
-                </div>
-                <p><?php echo nl2br(htmlspecialchars($notice->message)); ?></p>
-                <div class="supplier-notice-meta">
-                  Posted <?php echo date('M j, Y', strtotime($notice->created_at)); ?>
-                  <?php if (!empty($notice->expires_at)): ?>
-                    &nbsp;&nbsp; Available until <?php echo date('M j, Y', strtotime($notice->expires_at)); ?>
-                  <?php endif; ?>
-                </div>
-              </div>
-            </article>
-          <?php endforeach; ?>
-        </div>
-      <?php else: ?>
-        <div class="supplier-notice-empty">No active notices for suppliers right now.</div>
-      <?php endif; ?>
-    </section>
+// Calculate statistics using database records.
+$productIds = [];
+$totalStock = 0;
+$activeCount = 0;
 
-    <!-- Registered Brands -->
-    <div class="card card-mb-22">
-      <div class="toolbar">
-        <div>
-          <h2 class="section-title">Registered Brands</h2>
-          <div class="section-sub">22 brands available in the product system</div>
-        </div>
-        <span class="pill green"> ACTIVE</span>
-      </div>
-      <div id="brandList" class="brand-grid"></div>
-    </div>
+foreach ($products as $product) {
+    $id = $product['id'] ?? null;
 
-    <!-- Stats -->
-    <div class="grid3">
-      <div class="card stat">
-        <div>
-          <div class="stat-label">Total Brand Reach</div>
-          <div class="stat-value">128.4K</div>
-          <div class="trend"> +12% this month</div>
-        </div>
-      </div>
-      <div class="card stat">
-        <div>
-          <div class="stat-label">Active Listings</div>
-          <div class="stat-value">
-  <?php
-    $activeCount = 0;
-
-    foreach (($data['products'] ?? []) as $product) {
-      if (($product['status'] ?? '') === 'Active') {
-        $activeCount++;
-      }
+    // A product may have multiple variants.
+    if ($id !== null) {
+        $productIds[$id] = true;
     }
 
-    echo $activeCount;
-  ?>
-</div>
-          <div class="trend"> Stable performance</div>
-        </div>
-      </div>
-      <div class="card stat">
-        <div>
-          <div class="stat-label">Pending Verifications</div>
-          <div class="stat-value">
-  <?php
-    $pendingCount = 0;
+    $totalStock += (int)($product['stock_quantity'] ?? 0);
 
-    foreach (($data['products'] ?? []) as $product) {
-      if (($product['admin_verification'] ?? '') === 'Pending') {
-        $pendingCount++;
-      }
+    if (($product['status'] ?? '') === 'Active' && $id !== null) {
+        $activeCount = $activeCount + 1;
     }
+}
 
-    echo $pendingCount;
-  ?>
+$totalProducts = count($productIds);
+?>
+
+<?php $pageCss = 'supplier/supplier'; require APPROOT . '/Views/shared/header.php'; ?>
+
+<h1 class="page-title">Supplier Dashboard</h1>
+<p class="subtitle">
+    Welcome! Manage your products and inventory here.
+</p>
+
+<!-- Product Statistics -->
+<div class="grid3">
+
+    <div class="card stat">
+        <div>
+            <div class="stat-label">Total Products</div>
+            <div class="stat-value">
+                <?php echo $totalProducts; ?>
+            </div>
+        </div>
+    </div>
+
+    <div class="card stat">
+        <div>
+            <div class="stat-label">Total Stock</div>
+            <div class="stat-value">
+                <?php echo $totalStock; ?>
+            </div>
+        </div>
+    </div>
+
+    <div class="card stat">
+        <div>
+            <div class="stat-label">Active Listings</div>
+            <div class="stat-value">
+                <?php echo $activeCount; ?>
+            </div>
+        </div>
+    </div>
+
 </div>
-          <div class="trend">
-  <?= $pendingCount > 0 ? $pendingCount . ' awaiting review' : 'No pending reviews' ?>
-</div>
-        </div>
-      </div>
+
+<!-- Quick Actions -->
+<section class="card" style="margin-top:22px;">
+
+    <h2 class="section-title">Quick Actions</h2>
+
+    <p class="small">
+        Use these options to manage your products.
+    </p>
+
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;">
+
+        <a href="<?php echo URLROOT; ?>/supplier/addProduct"
+           class="btn btn-primary"
+           style="background:#16A34A;color:white;">
+            + Add New Product
+        </a>
+
+        <a href="<?php echo URLROOT; ?>/supplier/catalog"
+           class="btn btn-secondary"
+           style="border:1px solid #1E3A8A;color:#1E3A8A;">
+            View Product Catalog
+        </a>
+
     </div>
 
-    <!-- Charts & Activities -->
-    <div class="grid2 grid-mt-22">
-      <div class="card">
-        <div class="toolbar">
-          <div>
-            <h2 class="section-title">Brand Popularity</h2>
-            <div class="section-sub">Performance vs. Market Benchmark (Last 6 Months)</div>
-          </div>
-          <div class="legend">
-            <span><i class="dot"></i>Your Brand</span>
-            <span><i class="dot dot-gray"></i>Market Avg</span>
-          </div>
-        </div>
-        <div class="chart" id="chart"></div>
-      </div>
-      <div class="card">
-        <h2 class="section-title">Recent Activities</h2>
-        <div class="activity-box">
-          <b class="text-success"> &nbsp; Organic Produce Updated</b>
-          <p class="small">12 new SKUs added to 'Seasonal Fruits'</p>
-          <hr>
-          <b class="text-navy"> &nbsp; Freshness Certification</b>
-          <p class="small">'Dairy Essentials' line received USDA Organic Badge</p>
-          <hr>
-          <b class="text-dark-navy"> &nbsp; Inventory Restock</b>
-          <p class="small">Inventory restocked for 'Premium Whole Milk'</p>
-          <button class="btn btn-full-mt10" id="activities">View All Activities</button>
-        </div>
-      </div>
-    </div>
+</section>
 
-    
-    <div class="widget-wrap-mt22">
-      <button class="card insight-widget" id="addInsight" type="button"
-        onclick="alert('Custom insight widgets will be available in the next development phase.')">
-        <span class="insight-plus"></span>
-        <strong>Add Insight Widget</strong>
-        <span class="small">Customize your dashboard by adding custom data streams or market alerts.</span>
-      </button>
-    </div>
-  <div id="toast" class="toast"></div>
-<div id="modalRoot"></div>
-<script>
-  // Pass URLROOT to JS
-  const URLROOT = '<?php echo URLROOT; ?>';
-</script>
-<script src="<?php echo URLROOT; ?>/js/supplier/overview.js"></script>
+<!-- Admin Notices -->
+<section class="card" style="margin-top:22px;">
+
+    <h2 class="section-title">Admin Notices</h2>
+
+    <?php if (!empty($notices)): ?>
+
+        <?php foreach ($notices as $notice): ?>
+
+            <div style="padding:12px 0;border-bottom:1px solid #E6E9F0;">
+
+                <strong>
+                    <?php echo htmlspecialchars($notice->title); ?>
+                </strong>
+
+                <p>
+                    <?php echo nl2br(htmlspecialchars($notice->message)); ?>
+                </p>
+
+            </div>
+
+        <?php endforeach; ?>
+
+    <?php else: ?>
+
+        <p class="small">
+            No announcements available.
+        </p>
+
+    <?php endif; ?>
+
+</section>
 
 <?php require APPROOT . '/Views/shared/footer.php'; ?>

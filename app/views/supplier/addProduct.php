@@ -7,8 +7,16 @@
     </div>
 </header>
 
+<?php if (!empty($data['status'])): ?>
+    <div class="card" role="status" style="margin: 14px 0; border-left: 4px solid #B91C1C;">
+        <?php if ($data['status'] === 'csrf_error'): ?>Your form session expired. Refresh the page and try again.
+        <?php else: ?>Please check the required product details and try again.<?php endif; ?>
+    </div>
+<?php endif; ?>
+
 <section class="dashboard-card add-product-card">
     <form method="POST" action="<?php echo URLROOT; ?>/supplier/saveProduct" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken'] ?? '') ?>">
         
         <div class="form-group add-product-group">
             <label class="add-product-label">Product Image</label>
@@ -24,32 +32,23 @@
                 <label class="add-product-label">Category</label>
                 <select name="category_id" class="form-control add-product-select" required>
                     <option value="">Select a category...</option>
-                    <option value="1">Packaged Food</option>
-                    <option value="2">Dairy</option>
-                    <option value="3">Fresh Produce</option>
-                    <option value="4">Bakery</option>
-                    <option value="5">Seafood</option>
-                    <option value="6">Pantry</option>
+                    <?php foreach (($data['categories'] ?? []) as $category): ?>
+                        <option value="<?= (int)$category['id'] ?>"><?= htmlspecialchars($category['name']) ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
         </div>
-        
-        <div class="form-group add-product-group">
-            <label class="add-product-label">Brand</label>
-            <input type="text" name="brand" class="form-control add-product-input" placeholder="e.g., GreenFarm" required>
-        </div>
-        
         <div class="form-row-3 add-product-row-3">
             <div class="form-group">
                 <label class="add-product-label">Variant / Size</label>
                 <input type="text" name="variant_name" class="form-control add-product-input" placeholder="e.g., 1L, 500g" required>
             </div>
             <div class="form-group">
-                <label class="add-product-label">SKU</label>
-                <input type="text" name="sku" class="form-control add-product-input" placeholder="e.g., BP-2-595599" required>
+                <label class="add-product-label">Initial Stock Quantity</label>
+                <input type="number" min="0" step="1" name="stock_quantity" class="form-control add-product-input" value="0" required>
             </div>
             <div class="form-group">
-                <label class="add-product-label">Price ($)</label>
+                <label class="add-product-label">Price (LKR)</label>
                 <input type="number" step="0.01" name="price" class="form-control add-product-input" placeholder="0.00" required>
             </div>
         </div>
@@ -69,12 +68,6 @@
                 <textarea name="nutritional_value" class="form-control add-product-textarea" rows="3" placeholder="Calories, Macros, etc."></textarea>
             </div>
         </div>
-        
-        <div class="form-group add-product-group mb-24">
-            <label class="add-product-label">Supporting Document (Compliance/Certificates)</label>
-            <input type="file" name="product_document" class="form-control add-product-file" accept=".pdf,image/jpeg,image/png">
-        </div>
-        
         <div class="form-actions add-product-actions">
             <a href="<?php echo URLROOT; ?>/supplier/catalog" class="btn btn-cancel add-product-btn-cancel">Cancel</a>
             <button type="submit" class="btn add-product-btn-submit">Save Product</button>
