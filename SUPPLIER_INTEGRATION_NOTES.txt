@@ -5,7 +5,7 @@ Customer, Admin, shared controllers/models/views, the shared sidebar, and the ne
 
 Supplier files updated:
 - app/Controllers/SupplierController.php
-- app/Models/Product.php
+- app/Models/Shared/Product.php
 - app/views/supplier/overview.php
 - app/views/supplier/catalog.php
 - app/views/supplier/addProduct.php
@@ -14,7 +14,7 @@ Supplier files updated:
 - app/views/supplier/manage_pricing.php
 - app/views/supplier/promotions.php
 - app/views/supplier/verification.php
-- database/migrations/supplier_module_migration.sql
+- database/schema.sql
 - storage/.htaccess and storage/supplier_documents/.htaccess
 
 Main integration points:
@@ -26,7 +26,7 @@ Main integration points:
 - Compliance documents are stored under storage/supplier_documents, not inside the public web directory.
 
 DATABASE REQUIREMENTS
-The supplied newer project ZIP did not contain an SQL schema export. The file datainserts.txt.txt contains user INSERT statements only; it does not create tables. Therefore, this archive cannot certify compatibility with the teammate's final database yet.
+Use database/schema.sql for the structure and lookup categories.
 
 The Supplier module expects the final database to include the application's core tables/columns used by Product.php, including:
 - users (id, role, name, email, phone_number, account_status)
@@ -40,13 +40,16 @@ The Supplier module expects the final database to include the application's core
 - product_analytics_log (product_id, action_type, action_timestamp)
 - product_reviews (product_id, rating)
 
-Run database/migrations/supplier_module_migration.sql after confirming the base tables exist. It creates:
+1. Import database/schema.sql first.
+2. For local testing only, import database/seed_test_data.sql next. See README.md for sign-in details.
+
+The schema includes these supplier tables:
 - supplier_price_history
 - supplier_documents
 
-The migration uses CREATE TABLE IF NOT EXISTS. If the teammate's final DB already contains these tables, it will leave them in place.
+Existing tables are left in place. This first-run script does not upgrade existing table definitions.
 
-IMPORTANT: Before final submission, compare this requirements list with an SQL export of the actual final database and run the Supplier pages against that database. This archive was syntax-checked, but no live database connection was available here.
+The optional seed includes active, pending and suspended suppliers, product variants and a promotion.
 
 SERVER REQUIREMENTS
 - Enable PHP `fileinfo` (`extension=fileinfo`) for MIME-type checks on image/document uploads.

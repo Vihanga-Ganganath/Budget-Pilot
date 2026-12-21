@@ -12,14 +12,14 @@ class Core {
         if (isset($url[0])) {
             $controllerName = ucwords($url[0]) . 'Controller';
             
-            if (file_exists('../app/Controllers/' . $controllerName . '.php')) {
+            if (file_exists(APPROOT . '/Controllers/' . $controllerName . '.php')) {
                 $this->currentController = $controllerName;
                 unset($url[0]);
             }
         }
 
         // Require the chosen controller and instantiate it
-        require_once '../app/Controllers/' . $this->currentController . '.php';
+        require_once APPROOT . '/Controllers/' . $this->currentController . '.php';
         $this->currentController = new $this->currentController;
 
         // 2. Check for the second part of the URL (e.g., 'dashboard' or 'login')

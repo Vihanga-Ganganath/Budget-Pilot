@@ -560,9 +560,9 @@ td .product-actions .btn {
 
 /* ==========================================================================
    Supplier shell — side panel + top bar
-   Matches the customer portal (css/customer-css/settings.css): same fonts,
+   Matches the customer portal (css/customer/settings.css): same fonts,
    sizes, spacing and line icons. Own --sb-* tokens so the supplier page
-   colours above are left untouched. js/customer-js/nav.js runs the drawer.
+   colours above are left untouched.
    ========================================================================== */
 .shell {
   --sb-navy: #16A34A;
