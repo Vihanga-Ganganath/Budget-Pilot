@@ -1,20 +1,18 @@
 <?php
-// 1. මුලින්ම User Model ෆයිල් එක ලෝඩ් කරගන්නවා
-require_once '../app/Models/User.php';
-require_once '../app/Models/Notice.php';
-require_once '../app/Models/SecurityAudit.php';
+require_once APPROOT . '/Libraries/CsvExport.php';
 
 class AdminController extends Controller
 {
 
+    private const AVATAR_DIR = APPROOT . '/../public/assets/avatars/admin/';
+
     private $userModel;
     private $noticeModel;
 
-    // 2. Constructor එකක් හදලා ඒක ඇතුළේ User Model එකෙන් ඔබ්ජෙක්ට් එකක් හදාගන්නවා
     public function __construct()
     {
-        $this->userModel = new User();
-        $this->noticeModel = new Notice();
+        $this->userModel = $this->model('User');
+        $this->noticeModel = $this->model('Notice');
     }
     // Default method (If someone just types /admin)
     public function index()
@@ -25,8 +23,7 @@ class AdminController extends Controller
     public function dashboard()
     {
         $this->requireAdmin();
-        require_once '../app/Models/AdminDashboard.php';
-        $model = new AdminDashboard();
+        $model = $this->model('AdminDashboard');
         $data = $model->getData();
         $data['user_name'] = $_SESSION['user_name'] ?? 'Admin';
         $this->view('admin/dashboard', $data);
@@ -56,11 +53,12 @@ class AdminController extends Controller
             'search'        => $search,
             'role_filter'   => $role,
             'status_filter' => $status,
-            'flash'         => $_SESSION['admin_flash'] ?? '',
-            'flash_type'    => $_SESSION['admin_flash_type'] ?? 'success',
+            'flash'         => Flash::pull('admin_flash'),
+            'flash_type'    => Flash::pull('admin_flash_type', 'success'),
             'modal_error'   => $_SESSION['admin_modal_error'] ?? ''
         ];
-        unset($_SESSION['admin_flash'], $_SESSION['admin_flash_type'], $_SESSION['admin_modal_error']);
+
+        unset($_SESSION['admin_modal_error']);
         if (empty($_SESSION['user_manage_csrf'])) $_SESSION['user_manage_csrf'] = bin2hex(random_bytes(32));
         $this->view('admin/admin_user_management', $data);
     }
@@ -105,23 +103,17 @@ class AdminController extends Controller
                 $message = 'Unable to save. The account may have related records or the role/email combination may already exist.';
             }
         }
-        $_SESSION['admin_flash'] = $message;
-        $_SESSION['admin_flash_type'] = $type;
-        header('Location: ' . URLROOT . '/admin/users');
-        exit();
+        Flash::set('admin_flash', $message, $type);
+        Redirect::to('admin/users');
     }
 
     // ─── Add Admin User ───────────────────────────────────────────────────────
     public function addAdmin()
     {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
-        }
+        $this->requireAdmin();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: ' . URLROOT . '/admin/users');
-            exit();
+            Redirect::to('admin/users');
         }
 
         $name     = trim($_POST['full_name']  ?? '');
@@ -147,8 +139,7 @@ class AdminController extends Controller
 
         if (!empty($errors)) {
             $_SESSION['admin_modal_error'] = implode(' ', $errors);
-            header('Location: ' . URLROOT . '/admin/users?open_modal=1');
-            exit();
+            Redirect::to('admin/users?open_modal=1');
         }
 
         // ── Persist ───────────────────────────────────────────────────────────
@@ -159,79 +150,57 @@ class AdminController extends Controller
         ]);
 
         if ($result === true) {
-            $_SESSION['admin_flash']      = "Admin account for <strong>{$name}</strong> ({$email}) has been created successfully.";
-            $_SESSION['admin_flash_type'] = 'success';
+            Flash::set('admin_flash', "Admin account for <strong>{$name}</strong> ({$email}) has been created successfully.", 'success');
         } elseif ($result === 'duplicate') {
-            $_SESSION['admin_flash']      = "An admin account already exists for <strong>{$email}</strong>. No changes were made.";
-            $_SESSION['admin_flash_type'] = 'warning';
+            Flash::set('admin_flash', "An admin account already exists for <strong>{$email}</strong>. No changes were made.", 'warning');
         } else {
-            $_SESSION['admin_flash']      = 'Something went wrong. Please try again.';
-            $_SESSION['admin_flash_type'] = 'error';
+            Flash::set('admin_flash', 'Something went wrong. Please try again.', 'error');
         }
 
-        header('Location: ' . URLROOT . '/admin/users');
-        exit();
+        Redirect::to('admin/users');
     }
 
 
     public function suppliers()
     {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
-        }
+        $this->requireAdmin();
 
         $data = [
             'pending'          => $this->userModel->getPendingSuppliers(),
             'recent_decisions' => $this->userModel->getRecentSupplierDecisions(),
             'pending_count'    => $this->userModel->countPendingSuppliers(),
-            'flash'            => $_SESSION['admin_flash'] ?? ''
+            'flash'            => Flash::pull('admin_flash')
         ];
-        unset($_SESSION['admin_flash']);
+
 
         $this->view('admin/admin_supplier_approvals', $data);
     }
 
     public function approveSupplier()
     {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
-        }
-
-        if ($_SERVER['REQUEST_METHOD'] == 'POST' && !empty($_POST['supplier_id'])) {
-            $id = (int) $_POST['supplier_id'];
-            $this->userModel->updateSupplierStatus($id, 'active');
-            $_SESSION['admin_flash'] = 'Supplier approved successfully.';
-        }
-
-        header('Location: ' . URLROOT . '/admin/suppliers');
-        exit();
+        $this->decideSupplier('active', 'Supplier approved successfully.');
     }
 
     public function rejectSupplier()
     {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
-        }
+        $this->decideSupplier('suspended', 'Supplier registration rejected.');
+    }
 
+    private function decideSupplier(string $status, string $message): void
+    {
+        $this->requireAdmin();
         if ($_SERVER['REQUEST_METHOD'] == 'POST' && !empty($_POST['supplier_id'])) {
-            $id = (int) $_POST['supplier_id'];
-            $this->userModel->updateSupplierStatus($id, 'suspended');
-            $_SESSION['admin_flash'] = 'Supplier registration rejected.';
+            $this->userModel->updateSupplierStatus((int) $_POST['supplier_id'], $status);
+            Flash::set('admin_flash', $message);
         }
-
-        header('Location: ' . URLROOT . '/admin/suppliers');
-        exit();
+        Redirect::to('admin/suppliers');
     }
 
 
     public function products()
     {
         $this->requireAdmin();
-        require_once '../app/Models/AdminProductModeration.php';
-        $model = new AdminProductModeration();
+        $model = $this->model('AdminProductModeration');
         $search = trim(substr((string)($_GET['q'] ?? ''), 0, 100));
         $status = (string)($_GET['status'] ?? 'Pending');
         if (!in_array($status, ['all', 'Pending', 'Approved', 'Rejected'], true)) $status = 'Pending';
@@ -241,20 +210,12 @@ class AdminController extends Controller
         if (empty($_SESSION['product_moderation_csrf'])) $_SESSION['product_moderation_csrf'] = bin2hex(random_bytes(32));
         $filters = [$search, $status, $category, $incomplete, $sort];
         if (($_GET['export'] ?? '') === 'csv') {
-            $this->requireAdmin();
             $rows = $model->listing(...array_merge($filters, [1, 10000]))['rows'];
-            header('Content-Type: text/csv; charset=utf-8');
-            header('Content-Disposition: attachment; filename="product-moderation.csv"');
-            $output = fopen('php://output', 'w');
+            $output = CsvExport::open('product-moderation.csv');
             fputcsv($output, ['ID', 'Product', 'SKU(s)', 'Category', 'Supplier', 'Supplier Email', 'Status', 'Created']);
             foreach ($rows as $r) {
                 $cells = [$r['id'], $r['name'], $r['skus'], $r['category_name'], $r['supplier_name'], $r['supplier_email'], $r['admin_verification'], $r['created_at']];
-                foreach ($cells as &$cell) {
-                    $cell = (string)$cell;
-                    if (preg_match('/^[\\s]*[=+@-]/u', $cell)) $cell = "'" . $cell;
-                }
-                unset($cell);
-                fputcsv($output, $cells);
+                fputcsv($output, CsvExport::escapeCells($cells, CsvExport::MODERATION_PREFIX));
             }
             fclose($output);
             exit;
@@ -264,11 +225,11 @@ class AdminController extends Controller
             'categories' => $model->categories(),
             'filters' => ['q' => $search, 'status' => $status, 'category' => $category, 'incomplete' => $incomplete, 'sort' => $sort],
             'results' => $model->listing(...array_merge($filters, [max(1, (int)($_GET['page'] ?? 1))])),
-            'flash' => $_SESSION['product_moderation_flash'] ?? '',
-            'flash_type' => $_SESSION['product_moderation_flash_type'] ?? 'success',
+            'flash' => Flash::pull('product_moderation_flash'),
+            'flash_type' => Flash::pull('product_moderation_flash_type', 'success'),
             'csrf' => $_SESSION['product_moderation_csrf']
         ];
-        unset($_SESSION['product_moderation_flash'], $_SESSION['product_moderation_flash_type']);
+
         $this->view('admin/admin_product_moderation', $data);
     }
 
@@ -288,25 +249,22 @@ class AdminController extends Controller
         $message = 'Invalid moderation request.';
         if ($id && in_array($action, ['approve', 'reject'], true)) {
             try {
-                require_once '../app/Models/AdminProductModeration.php';
-                $message = (new AdminProductModeration())->moderate((int)$id, $action);
+                $message = $this->model('AdminProductModeration')->moderate((int)$id, $action);
                 $type = 'success';
             } catch (Throwable $e) {
                 $message = $e instanceof RuntimeException ? $e->getMessage() : 'Could not update product. Please check the database.';
                 error_log('Product moderation: ' . $e->getMessage());
             }
         }
-        $_SESSION['product_moderation_flash'] = $message;
-        $_SESSION['product_moderation_flash_type'] = $type;
-        header('Location: ' . URLROOT . '/admin/products');
-        exit;
+        Flash::set('product_moderation_flash', $message, $type);
+        Redirect::to('admin/products');
     }
 
     public function security()
     {
         $this->requireSecurityAdmin();
         try {
-            $audit = new SecurityAudit();
+            $audit = $this->model('SecurityAudit');
             $data = $audit->overview();
             foreach ($data['alerts'] as &$alert) {
                 $resolvedAt = $audit->resolved($alert['email'], $alert['role'], $alert['ip_address']);
@@ -318,16 +276,15 @@ class AdminController extends Controller
             error_log('Security page: ' . $e->getMessage());
             $data = ['error' => 'Security audit tables are not available. Import security_audit_migration.sql first.', 'failed' => 0, 'resets' => 0, 'sessions' => 0, 'alerts' => [], 'recent' => []];
         }
-        $data['flash'] = $_SESSION['security_flash'] ?? '';
-        unset($_SESSION['security_flash']);
+        $data['flash'] = Flash::pull('security_flash');
+
         if (empty($_SESSION['security_csrf'])) $_SESSION['security_csrf'] = bin2hex(random_bytes(32));
         $this->view('admin/security', $data);
     }
     private function requireSecurityAdmin()
     {
         if (empty($_SESSION['user_id']) || ($_SESSION['user_role'] ?? '') !== 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
+            Redirect::to('admin/login');
         }
     }
     private function securityPost()
@@ -345,35 +302,26 @@ class AdminController extends Controller
         $role = trim($_POST['role'] ?? '');
         $ip = trim($_POST['ip'] ?? '');
         if ($email !== '' && in_array($role, ['admin', 'supplier', 'customer'], true) && filter_var($ip, FILTER_VALIDATE_IP)) {
-            (new SecurityAudit())->resolve($email, $role, $ip, (int)$_SESSION['user_id']);
-            $_SESSION['security_flash'] = 'Alert marked as reviewed. New failures will appear again.';
+            $this->model('SecurityAudit')->resolve($email, $role, $ip, (int)$_SESSION['user_id']);
+            Flash::set('security_flash', 'Alert marked as reviewed. New failures will appear again.');
         }
-        header('Location: ' . URLROOT . '/admin/security');
-        exit();
+        Redirect::to('admin/security');
     }
     public function revokeSecuritySessions()
     {
         $this->securityPost();
-        $count = (new SecurityAudit())->revokeOthers((int)$_SESSION['user_id']);
-        $_SESSION['security_flash'] = $count . ' tracked sessions revoked (excluding your account).';
-        header('Location: ' . URLROOT . '/admin/security');
-        exit();
+        $count = $this->model('SecurityAudit')->revokeOthers((int)$_SESSION['user_id']);
+        Flash::set('security_flash', $count . ' tracked sessions revoked (excluding your account).');
+        Redirect::to('admin/security');
     }
     public function exportSecurityAudit()
     {
         $this->requireSecurityAdmin();
-        $rows = (new SecurityAudit())->exportRows();
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="security-audit.csv"');
-        header('Cache-Control: no-store');
-        $out = fopen('php://output', 'w');
+        $rows = $this->model('SecurityAudit')->exportRows();
+        $out = CsvExport::open('security-audit.csv', 'no-store');
         fputcsv($out, ['Date and time', 'Email', 'Role', 'IP', 'Browser', 'Result']);
         foreach ($rows as $row) {
-            foreach ($row as &$value) {
-                $value = (string)$value;
-                if (preg_match('/^[=+@\-\t\r]/', $value)) $value = "'" . $value;
-            }
-            unset($value);
+            $row = CsvExport::escapeCells($row, CsvExport::SECURITY_PREFIX);
             $row['successful'] = $row['successful'] ? 'Success' : 'Failed';
             fputcsv($out, array_values($row));
         }
@@ -383,22 +331,15 @@ class AdminController extends Controller
 
     public function reports()
     {
-        if (empty($_SESSION['user_id']) || ($_SESSION['user_role'] ?? '') !== 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
-        }
-        require_once '../app/Models/AdminReports.php';
+        $this->requireSecurityAdmin();
         $days = filter_input(INPUT_GET, 'days', FILTER_VALIDATE_INT);
-        $data = (new AdminReports())->get($days ?: 30);
+        $data = $this->model('AdminReports')->get($days ?: 30);
         $this->view('admin/admin_reports', $data);
     }
 
     public function settings()
     {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
-        }
+        $this->requireAdmin();
 
         $userId  = (int) $_SESSION['user_id'];
         $profile = $this->userModel->getAdminProfile($userId);
@@ -407,10 +348,10 @@ class AdminController extends Controller
         $data = [
             'profile'    => $profile,
             'avatar'     => $avatar,
-            'flash'      => $_SESSION['admin_flash']      ?? '',
-            'flash_type' => $_SESSION['admin_flash_type'] ?? 'success',
+            'flash'      => Flash::pull('admin_flash'),
+            'flash_type' => Flash::pull('admin_flash_type', 'success'),
         ];
-        unset($_SESSION['admin_flash'], $_SESSION['admin_flash_type']);
+
 
         $this->view('admin/admin_settings', $data);
     }
@@ -418,14 +359,10 @@ class AdminController extends Controller
     // ─── Avatar: Upload ───────────────────────────────────────────────────────
     public function uploadAvatar()
     {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
-        }
+        $this->requireAdmin();
 
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_FILES['avatar'])) {
-            header('Location: ' . URLROOT . '/admin/settings');
-            exit();
+            Redirect::to('admin/settings');
         }
 
         $file    = $_FILES['avatar'];
@@ -434,10 +371,8 @@ class AdminController extends Controller
         $maxSize = 3 * 1024 * 1024; // 3 MB
 
         if ($file['error'] !== UPLOAD_ERR_OK) {
-            $_SESSION['admin_flash']      = 'Upload failed. Please try again.';
-            $_SESSION['admin_flash_type'] = 'error';
-            header('Location: ' . URLROOT . '/admin/settings');
-            exit();
+            Flash::set('admin_flash', 'Upload failed. Please try again.', 'error');
+            Redirect::to('admin/settings');
         }
 
         $finfo    = finfo_open(FILEINFO_MIME_TYPE);
@@ -445,80 +380,70 @@ class AdminController extends Controller
         finfo_close($finfo);
 
         if (!in_array($mimeType, $allowed)) {
-            $_SESSION['admin_flash']      = 'Only JPEG, PNG, GIF and WebP images are allowed.';
-            $_SESSION['admin_flash_type'] = 'error';
-            header('Location: ' . URLROOT . '/admin/settings');
-            exit();
+            Flash::set('admin_flash', 'Only JPEG, PNG, GIF and WebP images are allowed.', 'error');
+            Redirect::to('admin/settings');
         }
         if ($file['size'] > $maxSize) {
-            $_SESSION['admin_flash']      = 'Image must be under 3 MB.';
-            $_SESSION['admin_flash_type'] = 'error';
-            header('Location: ' . URLROOT . '/admin/settings');
-            exit();
+            Flash::set('admin_flash', 'Image must be under 3 MB.', 'error');
+            Redirect::to('admin/settings');
         }
 
-        // Delete old avatar file if one exists
-        $oldAvatar = $this->userModel->getAvatarByUserId($userId);
-        if ($oldAvatar) {
-            $oldPath = dirname(APPROOT) . '/public/assets/avatars/admin/' . $oldAvatar;
-            if (file_exists($oldPath)) {
-                unlink($oldPath);
-            }
-        }
+        $this->removeAvatarFile($this->userModel->getAvatarByUserId($userId));
 
         // Build unique filename and save
         $ext      = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
         $filename = 'admin_' . $userId . '_' . time() . '.' . $ext;
-        $dest     = dirname(APPROOT) . '/public/assets/avatars/admin/' . $filename;
+        $dest = self::AVATAR_DIR . $filename;
 
         if (move_uploaded_file($file['tmp_name'], $dest)) {
             $this->userModel->updateAdminAvatar($userId, $filename);
-            $_SESSION['admin_flash']      = 'Profile picture updated successfully.';
-            $_SESSION['admin_flash_type'] = 'success';
+            Flash::set('admin_flash', 'Profile picture updated successfully.', 'success');
         } else {
-            $_SESSION['admin_flash']      = 'Could not save the file. Check folder permissions.';
-            $_SESSION['admin_flash_type'] = 'error';
+            Flash::set('admin_flash', 'Could not save the file. Check folder permissions.', 'error');
         }
 
-        header('Location: ' . URLROOT . '/admin/settings');
-        exit();
+        Redirect::to('admin/settings');
     }
 
     // ─── Avatar: Delete ───────────────────────────────────────────────────────
     public function deleteAvatar()
     {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            Redirect::to('admin/settings');
         }
+
+        $this->requireAdmin();
 
         $userId    = (int) $_SESSION['user_id'];
         $oldAvatar = $this->userModel->getAvatarByUserId($userId);
 
         if ($oldAvatar) {
-            $oldPath = dirname(APPROOT) . '/public/assets/avatars/admin/' . $oldAvatar;
-            if (file_exists($oldPath)) {
-                unlink($oldPath);
-            }
+            $this->removeAvatarFile($oldAvatar);
             $this->userModel->clearAdminAvatar($userId);
-            $_SESSION['admin_flash']      = 'Profile picture removed.';
-            $_SESSION['admin_flash_type'] = 'success';
+            Flash::set('admin_flash', 'Profile picture removed.', 'success');
         } else {
-            $_SESSION['admin_flash']      = 'No profile picture to remove.';
-            $_SESSION['admin_flash_type'] = 'warning';
+            Flash::set('admin_flash', 'No profile picture to remove.', 'warning');
         }
 
-        header('Location: ' . URLROOT . '/admin/settings');
-        exit();
+        Redirect::to('admin/settings');
     }
 
 
-    // ─── Admin: Notice Management CRUD ───────────────────────────────────────
+    private function removeAvatarFile($filename): void
+    {
+        if (!$filename || basename($filename) !== $filename) {
+            return;
+        }
+        $path = self::AVATAR_DIR . $filename;
+        if (is_file($path)) {
+            unlink($path);
+        }
+    }
+
     private function requireAdmin()
     {
         if (!isset($_SESSION['user_id']) || ($_SESSION['user_role'] ?? '') !== 'admin') {
-            header('Location: ' . URLROOT . '/admin/login');
-            exit();
+            Redirect::to('admin/login');
         }
     }
 
@@ -528,10 +453,10 @@ class AdminController extends Controller
         $data = [
             'notices' => $this->noticeModel->getAll(),
             'stats' => $this->noticeModel->getStats(),
-            'flash' => $_SESSION['admin_flash'] ?? '',
-            'flash_type' => $_SESSION['admin_flash_type'] ?? 'success'
+            'flash' => Flash::pull('admin_flash'),
+            'flash_type' => Flash::pull('admin_flash_type', 'success')
         ];
-        unset($_SESSION['admin_flash'], $_SESSION['admin_flash_type']);
+
         $this->view('admin/admin_notice_management', $data);
     }
 
@@ -548,61 +473,49 @@ class AdminController extends Controller
         ];
     }
 
-    public function createNotice()
+    private function requireNoticePost(): void
     {
         $this->requireAdmin();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: ' . URLROOT . '/admin/notices');
-            exit();
+            Redirect::to('admin/notices');
         }
+    }
+
+    public function createNotice()
+    {
+        $this->requireNoticePost();
         $data = $this->noticePayload();
         if ($data['title'] === '' || $data['message'] === '') {
-            $_SESSION['admin_flash'] = 'Title and message are required.';
-            $_SESSION['admin_flash_type'] = 'error';
+            Flash::set('admin_flash', 'Title and message are required.', 'error');
         } else {
             $data['created_by'] = (int)$_SESSION['user_id'];
             $ok = $this->noticeModel->create($data);
-            $_SESSION['admin_flash'] = $ok ? 'Notice created successfully.' : 'Could not create the notice.';
-            $_SESSION['admin_flash_type'] = $ok ? 'success' : 'error';
+            Flash::set('admin_flash', $ok ? 'Notice created successfully.' : 'Could not create the notice.', $ok ? 'success' : 'error');
         }
-        header('Location: ' . URLROOT . '/admin/notices');
-        exit();
+        Redirect::to('admin/notices');
     }
 
     public function updateNotice()
     {
-        $this->requireAdmin();
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: ' . URLROOT . '/admin/notices');
-            exit();
-        }
+        $this->requireNoticePost();
         $id = (int)($_POST['notice_id'] ?? 0);
         $data = $this->noticePayload();
         if (!$id || $data['title'] === '' || $data['message'] === '') {
-            $_SESSION['admin_flash'] = 'Invalid notice data.';
-            $_SESSION['admin_flash_type'] = 'error';
+            Flash::set('admin_flash', 'Invalid notice data.', 'error');
         } else {
             $ok = $this->noticeModel->update($id, $data);
-            $_SESSION['admin_flash'] = $ok ? 'Notice updated successfully.' : 'Could not update the notice.';
-            $_SESSION['admin_flash_type'] = $ok ? 'success' : 'error';
+            Flash::set('admin_flash', $ok ? 'Notice updated successfully.' : 'Could not update the notice.', $ok ? 'success' : 'error');
         }
-        header('Location: ' . URLROOT . '/admin/notices');
-        exit();
+        Redirect::to('admin/notices');
     }
 
     public function deleteNotice()
     {
-        $this->requireAdmin();
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: ' . URLROOT . '/admin/notices');
-            exit();
-        }
+        $this->requireNoticePost();
         $id = (int)($_POST['notice_id'] ?? 0);
         $ok = $id ? $this->noticeModel->delete($id) : false;
-        $_SESSION['admin_flash'] = $ok ? 'Notice deleted successfully.' : 'Could not delete the notice.';
-        $_SESSION['admin_flash_type'] = $ok ? 'success' : 'error';
-        header('Location: ' . URLROOT . '/admin/notices');
-        exit();
+        Flash::set('admin_flash', $ok ? 'Notice deleted successfully.' : 'Could not delete the notice.', $ok ? 'success' : 'error');
+        Redirect::to('admin/notices');
     }
 
     public function login()
@@ -622,7 +535,7 @@ class AdminController extends Controller
             // Hardcode කරපු කෑල්ල අයින් කරලා, Model එක හරහා Database එකෙන් චෙක් කරනවා.
             // Role එක විදිහට 'admin' කියලත් යවනවා.
             $loggedInUser = $this->userModel->login($email, $password, 'admin');
-            (new SecurityAudit())->record($email, 'admin', (bool)($loggedInUser && !isset($loggedInUser['error'])), $loggedInUser['id'] ?? null);
+            $this->model('SecurityAudit')->record($email, 'admin', (bool)($loggedInUser && !isset($loggedInUser['error'])), $loggedInUser['id'] ?? null);
 
             // Check for successful login (must be a row array, not an error array)
             if ($loggedInUser && is_array($loggedInUser) && !isset($loggedInUser['error'])) {
@@ -634,8 +547,7 @@ class AdminController extends Controller
                 $_SESSION['user_role'] = $loggedInUser['role'];
 
                 $data['success'] = 'Signed in successfully. Redirecting...';
-                header('Location: ' . URLROOT . '/admin/dashboard');
-                exit();
+                Redirect::to('admin/dashboard');
             } else {
                 $data['error'] = 'Invalid email or password! Please try again.';
             }
@@ -658,7 +570,6 @@ class AdminController extends Controller
         session_destroy();
 
         // ආපහු බලෙන්ම Login පේජ් එකට යවනවා
-        header('Location: ' . URLROOT . '/admin/login');
-        exit();
+        Redirect::to('admin/login');
     }
 }

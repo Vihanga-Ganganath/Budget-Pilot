@@ -1,8 +1,8 @@
 <?php
-require_once '../app/Models/CartModel.php';
-require_once '../app/Models/BudgetModel.php';
-require_once '../app/Models/ExpenseModel.php';
-require_once '../app/Models/RecommendationModel.php';
+require_once APPROOT . '/Models/Customer/CartModel.php';
+require_once APPROOT . '/Models/Customer/BudgetModel.php';
+require_once APPROOT . '/Models/Customer/ExpenseModel.php';
+require_once APPROOT . '/Models/Shared/RecommendationModel.php';
 
 /**
  * CartController
@@ -29,16 +29,6 @@ class CartController extends Controller {
     }
 
     /**
-     * Ensure the user is authenticated as a customer.
-     */
-    private function requireCustomer() {
-        if (!isset($_SESSION['user_id']) || ($_SESSION['user_role'] ?? '') !== 'customer') {
-            header('Location: ' . URLROOT . '/customer/login');
-            exit();
-        }
-    }
-
-    /**
      * Load the cart page.
      * 1. Fetches user's active cart and real-time live cart value (JOIN products).
      * 2. Fetches allocated "Grocery Budget" and total grocery expenses already spent this month.
@@ -48,7 +38,7 @@ class CartController extends Controller {
      * 6. Passes all data to customer/cart view.
      */
     public function index() {
-        $this->requireCustomer();
+        CustomerSession::requireCustomer();
 
         $userId = (int)$_SESSION['user_id'];
         $householdId = $_SESSION['household_id'] ?? null;
@@ -123,11 +113,10 @@ class CartController extends Controller {
             'budget_percentage'   => $budgetPercentage,
             'recommendations'     => $recommendations,
             'potential_savings'   => round($totalPotentialSavings, 2),
-            'flash_message'       => $_SESSION['cart_flash'] ?? '',
-            'flash_type'          => $_SESSION['cart_flash_type'] ?? 'success'
+            'flash_message'       => Flash::pull('cart_flash'),
+            'flash_type'          => Flash::pull('cart_flash_type', 'success')
         ];
 
-        unset($_SESSION['cart_flash'], $_SESSION['cart_flash_type']);
 
         $this->view('customer/cart', $data);
     }
@@ -138,7 +127,7 @@ class CartController extends Controller {
      * @param int|null $productId
      */
     public function add($productId = null) {
-        $this->requireCustomer();
+        CustomerSession::requireCustomer();
 
         $userId = (int)$_SESSION['user_id'];
         $productId = (int)($productId ?? $_POST['product_id'] ?? $_GET['product_id'] ?? 0);
@@ -146,16 +135,13 @@ class CartController extends Controller {
 
         if ($productId > 0) {
             $this->cartModel->addItem($userId, $productId, $quantity);
-            $_SESSION['cart_flash'] = 'Item added to your cart.';
-            $_SESSION['cart_flash_type'] = 'success';
+            Flash::set('cart_flash', 'Item added to your cart.', 'success');
         } else {
-            $_SESSION['cart_flash'] = 'Could not add product (invalid product ID).';
-            $_SESSION['cart_flash_type'] = 'error';
+            Flash::set('cart_flash', 'Could not add product (invalid product ID).', 'error');
         }
 
         // Post-Redirect-Get: Redirect user back to Grocery Catalog page instead of /cart
-        header('Location: ' . URLROOT . '/customer/grocery');
-        exit();
+        Redirect::to('customer/grocery');
     }
 
     /**
@@ -172,7 +158,7 @@ class CartController extends Controller {
      * Handles standard POST form submissions (Post-Redirect-Get pattern).
      */
     public function swap() {
-        $this->requireCustomer();
+        CustomerSession::requireCustomer();
 
         $userId = (int)$_SESSION['user_id'];
         $cartItemId = (int)($_POST['cart_item_id'] ?? $_POST['cart_id'] ?? 0);
@@ -181,19 +167,15 @@ class CartController extends Controller {
         if ($cartItemId > 0 && $newProductId > 0) {
             $swapped = $this->cartModel->swapCartItem($cartItemId, $userId, $newProductId);
             if ($swapped) {
-                $_SESSION['cart_flash'] = 'Swapped to cheaper brand successfully!';
-                $_SESSION['cart_flash_type'] = 'success';
+                Flash::set('cart_flash', 'Swapped to cheaper brand successfully!', 'success');
             } else {
-                $_SESSION['cart_flash'] = 'Could not swap item. Please try again.';
-                $_SESSION['cart_flash_type'] = 'error';
+                Flash::set('cart_flash', 'Could not swap item. Please try again.', 'error');
             }
         } else {
-            $_SESSION['cart_flash'] = 'Invalid swap request.';
-            $_SESSION['cart_flash_type'] = 'error';
+            Flash::set('cart_flash', 'Invalid swap request.', 'error');
         }
 
-        header('Location: ' . URLROOT . '/customer/cart');
-        exit();
+        Redirect::to('customer/cart');
     }
 
     /**
@@ -209,24 +191,26 @@ class CartController extends Controller {
      * @param int|null $cartId
      */
     public function remove($cartId = null) {
-        $this->requireCustomer();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            Redirect::to('cart');
+        }
+
+        CustomerSession::requireCustomer();
 
         $cartId = (int)($cartId ?? $_POST['cart_id'] ?? $_GET['cart_id'] ?? 0);
         if ($cartId > 0) {
             $this->cartModel->removeItem($cartId);
-            $_SESSION['cart_flash'] = 'Item removed from your cart.';
-            $_SESSION['cart_flash_type'] = 'info';
+            Flash::set('cart_flash', 'Item removed from your cart.', 'info');
         }
 
-        header('Location: ' . URLROOT . '/cart');
-        exit();
+        Redirect::to('cart');
     }
 
     /**
      * Update quantity of an item in the cart.
      */
     public function update() {
-        $this->requireCustomer();
+        CustomerSession::requireCustomer();
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cartId = (int)($_POST['cart_id'] ?? 0);
@@ -237,21 +221,23 @@ class CartController extends Controller {
             }
         }
 
-        header('Location: ' . URLROOT . '/cart');
-        exit();
+        Redirect::to('cart');
     }
 
     /**
      * Clear all items from the current user's cart.
      */
     public function clear() {
-        $this->requireCustomer();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            Redirect::to('cart');
+        }
+
+        CustomerSession::requireCustomer();
 
         $userId = (int)$_SESSION['user_id'];
         $this->cartModel->clearCart($userId);
 
-        header('Location: ' . URLROOT . '/cart');
-        exit();
+        Redirect::to('cart');
     }
 
     /**
@@ -262,7 +248,11 @@ class CartController extends Controller {
      * 4. Redirects with order and budget update confirmation.
      */
     public function checkout() {
-        $this->requireCustomer();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            Redirect::to('cart');
+        }
+
+        CustomerSession::requireCustomer();
 
         $userId = (int)$_SESSION['user_id'];
         $householdId = $_SESSION['household_id'] ?? null;
@@ -272,10 +262,8 @@ class CartController extends Controller {
         $totalCartValue = $this->cartModel->getTotalCartValue($userId);
 
         if (empty($cartDetails['items']) || $totalCartValue <= 0) {
-            $_SESSION['cart_flash'] = 'Your cart is empty. Please add items before checking out.';
-            $_SESSION['cart_flash_type'] = 'error';
-            header('Location: ' . URLROOT . '/cart');
-            exit();
+            Flash::set('cart_flash', 'Your cart is empty. Please add items before checking out.', 'error');
+            Redirect::to('cart');
         }
 
         // Build itemized description
@@ -286,7 +274,7 @@ class CartController extends Controller {
         }
 
         // 2. Insert this amount into the expenses table (Category: 'Grocery')
-        $this->expenseModel->addExpense(
+        $this->expenseModel->recordExpense(
             $userId,
             'Grocery',
             $totalCartValue,
@@ -299,11 +287,9 @@ class CartController extends Controller {
         $this->cartModel->clearCart($userId);
 
         // 4. Confirmation message
-        $_SESSION['cart_flash'] = 'Order completed successfully! $' . number_format($totalCartValue, 2) . ' has been recorded to your Grocery expenses.';
-        $_SESSION['cart_flash_type'] = 'success';
+        Flash::set('cart_flash', 'Order completed successfully! ' . formatMoney($totalCartValue) . ' has been recorded to your Grocery expenses.', 'success');
 
-        header('Location: ' . URLROOT . '/cart');
-        exit();
+        Redirect::to('cart');
     }
 }
 ?>
