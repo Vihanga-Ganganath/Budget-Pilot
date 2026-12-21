@@ -155,7 +155,6 @@
         <form method="POST" action="<?php echo URLROOT; ?>/admin/manageUser" id="manage-user-form">
           <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION['user_manage_csrf'],ENT_QUOTES,'UTF-8'); ?>">
           <input type="hidden" name="id" id="manage-user-id"><input type="hidden" name="action" id="manage-user-action" value="update">
-          <div class="form-field-group"><label>Role</label><select name="role" id="manage-user-role" required><option value="customer">Customer</option><option value="supplier">Supplier</option><option value="admin">Admin</option></select></div>
           <div class="form-field-group"><label>Status</label><select name="status" id="manage-user-status" required><option value="active">Active</option><option value="suspended">Suspended</option><option value="locked">Locked</option><option value="pending">Pending</option></select></div>
           <p id="manage-user-note" class="users-manage-note"></p>
           <div class="modal-actions"><button type="button" class="btn btn-outline-navy btn-sm" id="close-manage-user">Cancel</button><button type="submit" class="btn btn-navy btn-sm">Save Changes</button><button type="button" class="btn btn-reject btn-sm" id="delete-managed-user">Delete User</button></div>
@@ -167,13 +166,11 @@
       const modal=document.getElementById('manage-user-modal'),form=document.getElementById('manage-user-form');
       document.querySelectorAll('.edit-managed-user').forEach(btn=>btn.addEventListener('click',()=>{
         document.getElementById('manage-user-id').value=btn.dataset.id;
-        document.getElementById('manage-user-role').value=btn.dataset.role;
         document.getElementById('manage-user-status').value=btn.dataset.status;
         document.getElementById('managed-user-heading').textContent='Edit: '+btn.dataset.name;
         const isAdmin=btn.dataset.role==='admin';
-        document.getElementById('manage-user-role').disabled=false;
         document.getElementById('delete-managed-user').hidden=isAdmin;
-        document.getElementById('manage-user-note').textContent=isAdmin?'Admin accounts can change status, but cannot change role or be deleted.':'Deleting a user is permanent and may be blocked if related records exist.';
+        document.getElementById('manage-user-note').textContent=isAdmin?'Admin account status can be changed, but the account cannot be deleted.':'Deleting a user is permanent and may be blocked if related records exist.';
         document.getElementById('manage-user-action').value='update';modal.style.display='flex';
       }));
       document.getElementById('close-manage-user').onclick=()=>modal.style.display='none';
