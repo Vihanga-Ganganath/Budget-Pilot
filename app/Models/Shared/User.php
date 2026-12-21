@@ -117,9 +117,9 @@ class User {
         $stmt->execute([$id]); return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
-    public function updateManagedUser($id,$role,$status) {
-        $stmt=$this->db->prepare('UPDATE users SET role=?, account_status=? WHERE id=?');
-        return $stmt->execute([$role,$status,$id]);
+    public function updateManagedUser($id,$status) {
+        $stmt=$this->db->prepare('UPDATE users SET account_status=? WHERE id=?');
+        return $stmt->execute([$status,$id]);
     }
 
     public function deleteManagedUser($id) {

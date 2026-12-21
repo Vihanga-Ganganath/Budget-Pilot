@@ -78,17 +78,15 @@ class AdminController extends Controller
         if ($existing) {
             try {
                 if ($action === 'update') {
-                    $role = (string)($_POST['role'] ?? '');
-                    $status = (string)($_POST['status'] ?? '');
-                    if (!in_array($role, ['admin', 'customer', 'supplier'], true) || !in_array($status, ['active', 'suspended', 'locked', 'pending'], true)) {
-                        $message = 'Invalid role or status.';
-                    } elseif ($existing['role'] === 'admin' && $role !== 'admin') {
-                        $message = 'Admin accounts cannot be changed to another role.';
+                    // Account roles are immutable through User Management.
+                    $status = $_POST['status'] ?? '';
+                    if (!is_string($status) || !in_array($status, ['active', 'suspended', 'locked', 'pending'], true)) {
+                        $message = 'Invalid account status.';
                     } elseif ((int)$id === (int)$_SESSION['user_id'] && $status !== 'active') {
                         $message = 'You cannot disable your own admin account.';
                     } else {
-                        $this->userModel->updateManagedUser($id, $role, $status);
-                        $message = 'User updated successfully.';
+                        $this->userModel->updateManagedUser($id, $status);
+                        $message = 'User status updated successfully.';
                         $type = 'success';
                     }
                 } elseif ($action === 'delete') {
@@ -100,7 +98,7 @@ class AdminController extends Controller
                     }
                 }
             } catch (PDOException $e) {
-                $message = 'Unable to save. The account may have related records or the role/email combination may already exist.';
+                $message = 'Unable to save. The account may have related records.';
             }
         }
         Flash::set('admin_flash', $message, $type);
