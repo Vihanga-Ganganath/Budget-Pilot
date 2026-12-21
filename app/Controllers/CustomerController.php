@@ -4,7 +4,6 @@ require_once APPROOT . '/Models/Customer/ExpenseService.php';
 require_once APPROOT . '/Models/Customer/DashboardService.php';
 
 class CustomerController extends Controller {
-    private $noticeModel;
     private $authModel;
     private $householdModel;
     private $settingsModel;
@@ -12,7 +11,6 @@ class CustomerController extends Controller {
     private $expenseModel;
 
     public function __construct() {
-        $this->noticeModel    = $this->model('Notice');
         $this->authModel      = $this->model('CustomerAuth');
         $this->householdModel = $this->model('Household');
         $this->settingsModel  = $this->model('CustomerSettings');
@@ -432,7 +430,7 @@ class CustomerController extends Controller {
         $this->requireCustomer();
         $householdId = $_SESSION['household_id'];
         $userId      = (int) $_SESSION['user_id'];
-        $service = new DashboardService($this->budgetModel, $this->expenseModel, $this->noticeModel);
+        $service = new DashboardService($this->budgetModel, $this->expenseModel);
         $data = $service->pageData($userId, $householdId);
         $data['flash'] = Flash::pullMessage('customer_flash');
         $this->view('customer/dashboard', $data);
@@ -526,6 +524,35 @@ class CustomerController extends Controller {
     }
 
     public function analytics()              { $this->requireCustomer(); $this->view('customer/analytics'); }
-    public function notifications()          { $this->requireCustomer(); $this->view('customer/notifications'); }
+    public function notifications() {
+        $this->requireCustomer();
+        $userId = (int) $_SESSION['user_id'];
+        $notificationModel = $this->model('Notification');
+
+        if (empty($_SESSION['notification_csrf_token'])) {
+            $_SESSION['notification_csrf_token'] = bin2hex(random_bytes(32));
+        }
+
+        // Only the signed-in customer's personal alerts can be marked as read.
+        // Admin notices are shared announcements and remain visible until expiry.
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $token = $_POST['csrf_token'] ?? '';
+            if (!is_string($token) || !hash_equals($_SESSION['notification_csrf_token'], $token)) {
+                Flash::set('notification_flash', 'Invalid request. Please try again.', 'error');
+            } elseif (($_POST['action'] ?? '') === 'mark_all_read') {
+                $ok = $notificationModel->markAllAsRead($userId);
+                Flash::set('notification_flash', $ok ? 'All personal alerts marked as read.' : 'Could not mark alerts as read.', $ok ? 'success' : 'error');
+            }
+            Redirect::to('customer/notifications');
+        }
+
+        $this->view('customer/notifications', [
+            'notices' => $this->model('Notice')->getActiveForAudience('customer', null),
+            'notifications' => $notificationModel->getForUser($userId),
+            'csrfToken' => $_SESSION['notification_csrf_token'],
+            'flash' => Flash::pull('notification_flash'),
+            'flash_type' => Flash::pull('notification_flash_type')
+        ]);
+    }
     public function product()                { $this->requireCustomer(); $this->view('customer/product'); }
 }

@@ -2,12 +2,10 @@
 class DashboardService {
     private $budgetModel;
     private $expenseModel;
-    private $noticeModel;
 
-    public function __construct(BudgetModel $budgetModel, ExpenseModel $expenseModel, Notice $noticeModel) {
+    public function __construct(BudgetModel $budgetModel, ExpenseModel $expenseModel) {
         $this->budgetModel = $budgetModel;
         $this->expenseModel = $expenseModel;
-        $this->noticeModel = $noticeModel;
     }
 
     public function pageData($userId, $householdId) {
@@ -31,7 +29,6 @@ class DashboardService {
         $remaining = ($budget > 0 ? $budget : $available) - $spent;
 
         return [
-            'notices'            => $this->noticeModel->getActiveForAudience('customer'),
             'total_income'       => $totalIncome,
             'savings_goal'       => $savings,
             'available_to_spend' => $available,

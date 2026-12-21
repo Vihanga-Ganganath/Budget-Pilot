@@ -15,6 +15,7 @@ class Controller {
         'Household' => 'Customer/Household.php',
         'IncomeModel' => 'Customer/IncomeModel.php',
         'Notice' => 'Shared/Notice.php',
+        'Notification' => 'Shared/Notification.php',
         'Product' => 'Shared/Product.php',
         'RecommendationModel' => 'Shared/RecommendationModel.php',
         'SecurityAudit' => 'Shared/SecurityAudit.php',

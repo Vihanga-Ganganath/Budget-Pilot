@@ -49,14 +49,14 @@ class Notice {
             return [];
         }
 
-        $limit = max(1, min((int)$limit, 20));
+        // A notification page requests every active notice by passing null.
+        $limitClause = $limit === null ? "" : " LIMIT " . max(1, min((int)$limit, 20));
         $sql = "SELECT id, title, message, audience, status, expires_at, created_at
                 FROM notices
                 WHERE status = 'active'
                   AND audience IN (:audience, 'all')
-                  AND (expires_at IS NULL OR expires_at >= CURDATE())
-                ORDER BY created_at DESC
-                LIMIT " . $limit;
+                  AND (expires_at IS NULL OR expires_at >= NOW())
+                ORDER BY created_at DESC, id DESC" . $limitClause;
         $stmt = $this->db->prepare($sql);
         $stmt->bindValue(':audience', $audience, PDO::PARAM_STR);
         $stmt->execute();
