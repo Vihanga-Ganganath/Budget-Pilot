@@ -30,6 +30,8 @@ config.php  # (If this contains your MySQL passwords)
 *.sqlite
 *.db
 !init.sql
+!database/schema.sql
+!database/seed_test_data.sql
 
 # =========================
 # IDEs & Editors
