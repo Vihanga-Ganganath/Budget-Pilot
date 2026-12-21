@@ -1,8 +1,5 @@
 <?php
-require_once '../app/Models/User.php';
-require_once '../app/Models/SecurityAudit.php';
-require_once '../app/Models/Notice.php';
-require_once '../app/Models/Product.php';
+require_once APPROOT . '/Libraries/CsvExport.php';
 
 class SupplierController extends Controller {
 
@@ -10,18 +7,16 @@ class SupplierController extends Controller {
     private $productModel;
 
     public function __construct() {
-        $this->userModel = new User();
-        $this->productModel = new Product();
+        $this->userModel = $this->model('User');
+        $this->productModel = $this->model('Product');
     }
 
     // Default — redirect appropriately
     public function index() {
         if (isset($_SESSION['user_id']) && $_SESSION['user_role'] == 'supplier') {
-            header('Location: ' . URLROOT . '/supplier/overview');
-        } else {
-            header('Location: ' . URLROOT . '/supplier/login');
+            Redirect::to('supplier/overview');
         }
-        exit();
+        Redirect::to('supplier/login');
     }
 
     // ─── Login / Logout ───────────────────────────────────────────────────────
@@ -38,7 +33,7 @@ class SupplierController extends Controller {
             $password = $_POST['password'] ?? '';
 
             $result = $this->userModel->login($email, $password, 'supplier');
-            (new SecurityAudit())->record($email, 'supplier', (bool)($result && !isset($result['error'])), $result['id'] ?? null);
+            $this->model('SecurityAudit')->record($email, 'supplier', (bool)($result && !isset($result['error'])), $result['id'] ?? null);
 
             if (is_array($result) && isset($result['error'])) {
                 // Specific account-status error from model
@@ -54,8 +49,7 @@ class SupplierController extends Controller {
                 $_SESSION['user_name']  = $result['name'];
                 $_SESSION['user_role']  = $result['role'];
 
-                header('Location: ' . URLROOT . '/supplier/overview');
-                exit();
+                Redirect::to('supplier/overview');
             } else {
                 $data['error'] = 'Invalid email or password. Please try again.';
             }
@@ -68,8 +62,7 @@ class SupplierController extends Controller {
         unset($_SESSION['user_id'], $_SESSION['user_email'],
               $_SESSION['user_name'], $_SESSION['user_role']);
         session_destroy();
-        header('Location: ' . URLROOT . '/supplier/login');
-        exit();
+        Redirect::to('supplier/login');
     }
 
     // ─── Registration ─────────────────────────────────────────────────────────
@@ -147,8 +140,7 @@ class SupplierController extends Controller {
 
                 if ($result === true) {
                     // Redirect to login with success notice
-                    header('Location: ' . URLROOT . '/supplier/login?registered=1');
-                    exit();
+                    Redirect::to('supplier/login?registered=1');
                 } elseif ($result === 'duplicate') {
                     $data['errors']['email'] = 'This email is already registered as a supplier.';
                 } else {
@@ -163,15 +155,12 @@ class SupplierController extends Controller {
     // ─── Dashboard Pages (session-guarded) ───────────────────────────────────
 
     public function overview() {
-        if (!isset($_SESSION['user_id']) || $_SESSION['user_role'] != 'supplier') {
-            header('Location: ' . URLROOT . '/supplier/login');
-            exit();
-        }
-        $noticeModel = new Notice();
+        $supplierId = $this->requireSupplierSession();
+        $noticeModel = $this->model('Notice');
         $data = [
             'notices'  => $noticeModel->getActiveForAudience('supplier'),
             // Products of the logged-in supplier (for the live stat cards)
-            'products' => $this->productModel->getProductsBySupplier($_SESSION['user_id'])
+            'products' => $this->productModel->getProductsBySupplier($supplierId)
         ];
         $this->view('supplier/overview', $data);
     }
@@ -206,9 +195,7 @@ public function catalog() {
         $categories = $this->productModel->getProductCategories();
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!$this->verifySupplierCsrfToken()) {
-                $this->supplierRedirect('editProduct/' . $productId . '?status=csrf_error');
-            }
+            $this->requireSupplierCsrf('editProduct/' . $productId . '?status=csrf_error');
 
             $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
             $priceRaw = $_POST['price'] ?? '';
@@ -248,27 +235,9 @@ public function catalog() {
             }
 
             if ($this->productModel->updateProduct($updateData)) {
-                // Product image is optional when editing. Keep the current image if no new file is selected.
-                if (isset($_FILES['product_image']) && $_FILES['product_image']['error'] === UPLOAD_ERR_OK) {
-                    $file = $_FILES['product_image'];
-                    if ($file['size'] <= 5 * 1024 * 1024) {
-                        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                        $mimeType = $finfo ? finfo_file($finfo, $file['tmp_name']) : false;
-                        if ($finfo) finfo_close($finfo);
-                        $allowedTypes = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-
-                        if ($mimeType && isset($allowedTypes[$mimeType])) {
-                            $uploadDirectory = dirname(__DIR__, 2) . '/public/uploads/products/';
-                            if (!is_dir($uploadDirectory)) {
-                                mkdir($uploadDirectory, 0755, true);
-                            }
-                            $fileName = 'product_' . $updateData['variant_id'] . '_' . bin2hex(random_bytes(8)) . '.' . $allowedTypes[$mimeType];
-                            $destination = $uploadDirectory . $fileName;
-                            if (move_uploaded_file($file['tmp_name'], $destination)) {
-                                $this->productModel->updateProductImage($updateData['variant_id'], 'uploads/products/' . $fileName);
-                            }
-                        }
-                    }
+                $image = $this->storeProductImage((int)$updateData['variant_id']);
+                if ($image !== null) {
+                    $this->productModel->updateProductImage($updateData['variant_id'], $image);
                 }
                 $this->supplierRedirect('catalog?updated=1');
             }
@@ -296,9 +265,7 @@ public function deleteProduct($id = null) {
     }
 
     // Verify CSRF token
-    if (!$this->verifySupplierCsrfToken()) {
-        $this->supplierRedirect('catalog?status=csrf_error');
-    }
+    $this->requireSupplierCsrf('catalog?status=csrf_error');
 
     $productId = filter_var($id, FILTER_VALIDATE_INT);
 
@@ -328,9 +295,7 @@ public function deleteProduct($id = null) {
             http_response_code(405);
             exit('Method Not Allowed');
         }
-        if (!$this->verifySupplierCsrfToken()) {
-            $this->supplierRedirect('addProduct?status=csrf_error');
-        }
+        $this->requireSupplierCsrf('addProduct?status=csrf_error');
 
         $categories = $this->productModel->getProductCategories();
         $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
@@ -368,36 +333,44 @@ public function deleteProduct($id = null) {
             $this->supplierRedirect('catalog?error=create');
         }
 
-        // The image is optional at the controller level. If uploaded, verify the real MIME type.
-        if (isset($_FILES['product_image']) && $_FILES['product_image']['error'] === UPLOAD_ERR_OK) {
-            $file = $_FILES['product_image'];
-            if ($file['size'] <= 5 * 1024 * 1024) {
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mimeType = $finfo ? finfo_file($finfo, $file['tmp_name']) : false;
-                if ($finfo) finfo_close($finfo);
-                $allowedTypes = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-
-                if ($mimeType && isset($allowedTypes[$mimeType])) {
-                    $uploadDirectory = dirname(__DIR__, 2) . '/public/uploads/products/';
-                    if (!is_dir($uploadDirectory)) {
-                        mkdir($uploadDirectory, 0755, true);
-                    }
-                    $fileName = 'product_' . (int)$variantId . '_' . bin2hex(random_bytes(8)) . '.' . $allowedTypes[$mimeType];
-                    $destination = $uploadDirectory . $fileName;
-                    if (move_uploaded_file($file['tmp_name'], $destination)) {
-                        $this->productModel->saveProductImage((int)$variantId, 'uploads/products/' . $fileName, 'Front');
-                    }
-                }
-            }
+        $image = $this->storeProductImage((int)$variantId);
+        if ($image !== null) {
+            $this->productModel->saveProductImage((int)$variantId, $image, 'Front');
         }
 
         $this->supplierRedirect('catalog?added=1');
     }
 
+    private function storeProductImage(int $variantId): ?string {
+        $file = $_FILES['product_image'] ?? null;
+        if (!$file || $file['error'] !== UPLOAD_ERR_OK || $file['size'] > 5 * 1024 * 1024) {
+            return null;
+        }
+        $mime = $this->uploadMime($file['tmp_name']);
+        $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+        if (!isset($types[$mime])) {
+            return null;
+        }
+
+        $directory = dirname(APPROOT) . '/public/uploads/products/';
+        if (!is_dir($directory)) {
+            mkdir($directory, 0755, true);
+        }
+        $name = 'product_' . $variantId . '_' . bin2hex(random_bytes(8)) . '.' . $types[$mime];
+        return move_uploaded_file($file['tmp_name'], $directory . $name) ? 'uploads/products/' . $name : null;
+    }
+
+    private function uploadMime(string $path): ?string {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if (!$finfo) return null;
+        $mime = finfo_file($finfo, $path);
+        finfo_close($finfo);
+        return $mime ?: null;
+    }
+
     private function requireSupplierSession() {
         if (!isset($_SESSION['user_id']) || ($_SESSION['user_role'] ?? '') !== 'supplier') {
-            header('Location: ' . URLROOT . '/supplier/login');
-            exit();
+            Redirect::to('supplier/login');
         }
         return (int)$_SESSION['user_id'];
     }
@@ -416,35 +389,37 @@ public function deleteProduct($id = null) {
             && hash_equals($_SESSION['supplier_csrf_token'], $submitted);
     }
 
+    private function requireSupplierCsrf(string $failurePath): void {
+        if (!$this->verifySupplierCsrfToken()) {
+            $this->supplierRedirect($failurePath);
+        }
+    }
+
     private function supplierRedirect($path) {
-        header('Location: ' . URLROOT . '/supplier/' . ltrim($path, '/'));
-        exit();
+        Redirect::to('supplier/' . ltrim($path, '/'));
+    }
+
+    private function analyticsData(int $supplierId): array {
+        $analytics = $this->model('SupplierAnalytics');
+        return [
+            'summary' => $analytics->getSupplierAnalyticsSummary($supplierId),
+            'monthly' => $analytics->getSupplierMonthlyAnalytics($supplierId),
+            'topProducts' => $analytics->getSupplierTopProducts($supplierId),
+            'categories' => $analytics->getSupplierCategoryAnalytics($supplierId)
+        ];
     }
 
     public function analytics() {
-        $supplierId = $this->requireSupplierSession();
-        $data = [
-            'summary' => $this->productModel->getSupplierAnalyticsSummary($supplierId),
-            'monthly' => $this->productModel->getSupplierMonthlyAnalytics($supplierId),
-            'topProducts' => $this->productModel->getSupplierTopProducts($supplierId),
-            'categories' => $this->productModel->getSupplierCategoryAnalytics($supplierId)
-        ];
+        $data = $this->analyticsData($this->requireSupplierSession());
         $this->view('supplier/analytics', $data);
     }
 
     public function exportAnalytics() {
-        $supplierId = $this->requireSupplierSession();
-        $summary = $this->productModel->getSupplierAnalyticsSummary($supplierId);
-        $monthly = $this->productModel->getSupplierMonthlyAnalytics($supplierId);
-        $topProducts = $this->productModel->getSupplierTopProducts($supplierId);
-        $categories = $this->productModel->getSupplierCategoryAnalytics($supplierId);
+        ['summary' => $summary, 'monthly' => $monthly, 'topProducts' => $topProducts, 'categories' => $categories]
+            = $this->analyticsData($this->requireSupplierSession());
 
         $filename = 'budget-pilot-supplier-analytics-' . date('Y-m-d') . '.csv';
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Cache-Control: no-store, no-cache, must-revalidate');
-        $out = fopen('php://output', 'w');
-        fwrite($out, "\xEF\xBB\xBF");
+        $out = CsvExport::open($filename, 'no-store, no-cache, must-revalidate', true);
         fputcsv($out, ['Budget Pilot Supplier Analytics']);
         fputcsv($out, ['Generated at', date('Y-m-d H:i:s')]);
         fputcsv($out, []);
@@ -476,12 +451,11 @@ public function deleteProduct($id = null) {
 
     public function manage_pricing() {
         $supplierId = $this->requireSupplierSession();
+        $pricing = $this->model('SupplierPricing');
         $flash = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!$this->verifySupplierCsrfToken()) {
-                $this->supplierRedirect('manage_pricing?status=csrf_error');
-            }
+            $this->requireSupplierCsrf('manage_pricing?status=csrf_error');
             $variantId = (int)($_POST['variant_id'] ?? 0);
             $price = $_POST['price'] ?? '';
             $stock = $_POST['stock_quantity'] ?? '';
@@ -492,7 +466,7 @@ public function deleteProduct($id = null) {
                 $this->supplierRedirect('manage_pricing?status=invalid');
             }
 
-            $ok = $this->productModel->updateSupplierVariant(
+            $ok = $pricing->updateSupplierVariant(
                 $supplierId, $variantId, (float)$price, (int)$stock, $reason
             );
             $this->supplierRedirect($ok ? 'manage_pricing?status=updated' : 'manage_pricing?status=failed');
@@ -506,8 +480,8 @@ public function deleteProduct($id = null) {
         ];
         $status = $_GET['status'] ?? '';
         $data = [
-            'variants' => $this->productModel->getSupplierVariants($supplierId),
-            'priceHistory' => $this->productModel->getSupplierPriceHistory($supplierId),
+            'variants' => $pricing->getSupplierVariants($supplierId),
+            'priceHistory' => $pricing->getSupplierPriceHistory($supplierId),
             'csrfToken' => $this->supplierCsrfToken(),
             'flash' => $messages[$status] ?? '',
             'flashType' => $status === 'updated' ? 'success' : ($status ? 'error' : '')
@@ -515,8 +489,61 @@ public function deleteProduct($id = null) {
         $this->view('supplier/manage_pricing', $data);
     }
 
+    private function promotionInput(array $post): array {
+        $formErrors = [];
+        $formValues = [
+            'title' => trim($post['title'] ?? ''),
+            'description' => trim($post['description'] ?? ''),
+            'promo_code' => strtoupper(trim($post['promo_code'] ?? '')),
+            'discount_type' => $post['discount_type'] ?? 'percentage',
+            'discount_value' => $post['discount_value'] ?? '',
+            'buy_quantity' => (int)($post['buy_quantity'] ?? 0),
+            'get_quantity' => (int)($post['get_quantity'] ?? 0),
+            'start_date' => $post['start_date'] ?? '',
+            'end_date' => $post['end_date'] ?? '',
+            'is_active' => isset($post['is_active']) ? 1 : 0
+        ];
+        $productIds = array_values(array_unique(array_filter(array_map('intval', (array)($post['product_ids'] ?? [])), function($id) { return $id > 0; })));
+        $allowedTypes = ['percentage', 'fixed_amount', 'buy_x_get_y'];
+
+        if ($formValues['title'] === '' || mb_strlen($formValues['title']) > 150) {
+            $formErrors[] = 'Enter a campaign title (maximum 150 characters).';
+        }
+        if (!in_array($formValues['discount_type'], $allowedTypes, true)) {
+            $formErrors[] = 'Choose a valid discount type.';
+        }
+        if ($formValues['discount_type'] === 'buy_x_get_y') {
+            if ($formValues['buy_quantity'] < 1 || $formValues['get_quantity'] < 1) {
+                $formErrors[] = 'Buy X Get Y promotions require both quantities to be at least 1.';
+            }
+            $formValues['discount_value'] = null;
+        } else {
+            if (!is_numeric($formValues['discount_value']) || (float)$formValues['discount_value'] <= 0) {
+                $formErrors[] = 'Enter a discount value greater than zero.';
+            } elseif ($formValues['discount_type'] === 'percentage' && (float)$formValues['discount_value'] > 100) {
+                $formErrors[] = 'Percentage discounts cannot exceed 100%.';
+            } else {
+                $formValues['discount_value'] = (float)$formValues['discount_value'];
+            }
+        }
+        $start = DateTime::createFromFormat('Y-m-d\\TH:i', $formValues['start_date']);
+        $end = DateTime::createFromFormat('Y-m-d\\TH:i', $formValues['end_date']);
+        if (!$start || !$end || $end <= $start) {
+            $formErrors[] = 'Choose a valid start and end date; the end must be later than the start.';
+        }
+        if (!$productIds) $formErrors[] = 'Select at least one product for this promotion.';
+
+        $payload = $formValues;
+        if (!$formErrors) {
+            $payload['start_date'] = $start->format('Y-m-d H:i:s');
+            $payload['end_date'] = $end->format('Y-m-d H:i:s');
+        }
+        return [$formValues, $productIds, $formErrors, $payload];
+    }
+
     public function promotions() {
         $supplierId = $this->requireSupplierSession();
+        $promotions = $this->model('SupplierPromotions');
         $formErrors = [];
         $formValues = [];
         $postedProductIds = [];
@@ -524,75 +551,28 @@ public function deleteProduct($id = null) {
         $flashType = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!$this->verifySupplierCsrfToken()) {
-                $this->supplierRedirect('promotions?status=csrf_error');
-            }
+            $this->requireSupplierCsrf('promotions?status=csrf_error');
             $action = $_POST['action'] ?? '';
             $promotionId = (int)($_POST['promotion_id'] ?? 0);
 
             if ($action === 'toggle') {
                 $active = (int)($_POST['is_active'] ?? 0) === 1 ? 1 : 0;
-                $ok = $this->productModel->setSupplierPromotionActive($promotionId, $supplierId, $active);
+                $ok = $promotions->setSupplierPromotionActive($promotionId, $supplierId, $active);
                 $this->supplierRedirect($ok ? 'promotions?status=toggled' : 'promotions?status=failed');
             }
             if ($action === 'delete') {
-                $ok = $this->productModel->deleteSupplierPromotion($promotionId, $supplierId);
+                $ok = $promotions->deleteSupplierPromotion($promotionId, $supplierId);
                 $this->supplierRedirect($ok ? 'promotions?status=deleted' : 'promotions?status=failed');
             }
 
             if ($action === 'create' || $action === 'update') {
-                $formValues = [
-                    'title' => trim($_POST['title'] ?? ''),
-                    'description' => trim($_POST['description'] ?? ''),
-                    'promo_code' => strtoupper(trim($_POST['promo_code'] ?? '')),
-                    'discount_type' => $_POST['discount_type'] ?? 'percentage',
-                    'discount_value' => $_POST['discount_value'] ?? '',
-                    'buy_quantity' => (int)($_POST['buy_quantity'] ?? 0),
-                    'get_quantity' => (int)($_POST['get_quantity'] ?? 0),
-                    'start_date' => $_POST['start_date'] ?? '',
-                    'end_date' => $_POST['end_date'] ?? '',
-                    'is_active' => isset($_POST['is_active']) ? 1 : 0
-                ];
-                $productIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['product_ids'] ?? [])), function($id) { return $id > 0; })));
-                $postedProductIds = $productIds;
-                $allowedTypes = ['percentage', 'fixed_amount', 'buy_x_get_y'];
-
-                if ($formValues['title'] === '' || mb_strlen($formValues['title']) > 150) {
-                    $formErrors[] = 'Enter a campaign title (maximum 150 characters).';
-                }
-                if (!in_array($formValues['discount_type'], $allowedTypes, true)) {
-                    $formErrors[] = 'Choose a valid discount type.';
-                }
-                if ($formValues['discount_type'] === 'buy_x_get_y') {
-                    if ($formValues['buy_quantity'] < 1 || $formValues['get_quantity'] < 1) {
-                        $formErrors[] = 'Buy X Get Y promotions require both quantities to be at least 1.';
-                    }
-                    $formValues['discount_value'] = null;
-                } else {
-                    if (!is_numeric($formValues['discount_value']) || (float)$formValues['discount_value'] <= 0) {
-                        $formErrors[] = 'Enter a discount value greater than zero.';
-                    } elseif ($formValues['discount_type'] === 'percentage' && (float)$formValues['discount_value'] > 100) {
-                        $formErrors[] = 'Percentage discounts cannot exceed 100%.';
-                    } else {
-                        $formValues['discount_value'] = (float)$formValues['discount_value'];
-                    }
-                }
-                $start = DateTime::createFromFormat('Y-m-d\\TH:i', $formValues['start_date']);
-                $end = DateTime::createFromFormat('Y-m-d\\TH:i', $formValues['end_date']);
-                if (!$start || !$end || $end <= $start) {
-                    $formErrors[] = 'Choose a valid start and end date; the end must be later than the start.';
-                }
-                if (!$productIds) $formErrors[] = 'Select at least one product for this promotion.';
-
+                [$formValues, $postedProductIds, $formErrors, $payload] = $this->promotionInput($_POST);
                 if (!$formErrors) {
-                    $payload = $formValues;
-                    $payload['start_date'] = $start->format('Y-m-d H:i:s');
-                    $payload['end_date'] = $end->format('Y-m-d H:i:s');
                     if ($action === 'create') {
-                        $result = $this->productModel->createSupplierPromotion($supplierId, $payload, $productIds);
+                        $result = $promotions->createSupplierPromotion($supplierId, $payload, $postedProductIds);
                         if ($result) $this->supplierRedirect('promotions?status=created');
                     } else {
-                        $result = $this->productModel->updateSupplierPromotion($promotionId, $supplierId, $payload, $productIds);
+                        $result = $promotions->updateSupplierPromotion($promotionId, $supplierId, $payload, $postedProductIds);
                         if ($result) $this->supplierRedirect('promotions?status=updated');
                     }
                     $formErrors[] = 'The promotion could not be saved. Check that the code is unique and the selected products belong to your account.';
@@ -618,16 +598,16 @@ public function deleteProduct($id = null) {
             $editId = (int)($_POST['promotion_id'] ?? 0);
         }
         if ($editId > 0) {
-            $editingPromotion = $this->productModel->getSupplierPromotion($editId, $supplierId);
+            $editingPromotion = $promotions->getSupplierPromotion($editId, $supplierId);
             if ($editingPromotion) {
                 $selectedProductIds = ($_SERVER['REQUEST_METHOD'] === 'POST' && $formErrors)
                     ? $postedProductIds
-                    : $this->productModel->getSupplierPromotionProductIds($editId, $supplierId);
+                    : $promotions->getSupplierPromotionProductIds($editId, $supplierId);
             }
         }
         $data = [
-            'promotions' => $this->productModel->getSupplierPromotions($supplierId),
-            'products' => $this->productModel->getSupplierProductsForPromotion($supplierId),
+            'promotions' => $promotions->getSupplierPromotions($supplierId),
+            'products' => $promotions->getSupplierProductsForPromotion($supplierId),
             'editingPromotion' => $editingPromotion,
             'selectedProductIds' => $selectedProductIds,
             'csrfToken' => $this->supplierCsrfToken(),
@@ -639,78 +619,82 @@ public function deleteProduct($id = null) {
         $this->view('supplier/promotions', $data);
     }
 
+    private function documentDirectory(): string {
+        return dirname(APPROOT) . '/storage/supplier_documents/';
+    }
+
+    private function uploadDocument(SupplierVerification $verification, int $supplierId): array {
+        $formErrors = [];
+        $docType = trim($_POST['document_type'] ?? '');
+        $allowedDocTypes = ['Business Registration', 'Tax Certificate', 'Brand Authorization', 'Other'];
+        if (!in_array($docType, $allowedDocTypes, true)) $formErrors[] = 'Choose a valid document type.';
+
+        $file = $_FILES['document_file'] ?? null;
+        if (!$file || $file['error'] !== UPLOAD_ERR_OK) {
+            $formErrors[] = 'Choose a document to upload.';
+            return $formErrors;
+        }
+        if ($file['size'] > 5 * 1024 * 1024) $formErrors[] = 'The maximum document size is 5 MB.';
+        $mime = $this->uploadMime($file['tmp_name']);
+        $allowedMimes = [
+            'application/pdf' => 'pdf',
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp'
+        ];
+        if (!$mime || !isset($allowedMimes[$mime])) $formErrors[] = 'Only PDF, JPG, PNG and WEBP files are accepted.';
+        if ($formErrors) return $formErrors;
+
+        $storageDirectory = $this->documentDirectory();
+        if (!is_dir($storageDirectory) && !mkdir($storageDirectory, 0750, true) && !is_dir($storageDirectory)) {
+            return ['The secure document storage folder could not be created.'];
+        }
+        $extension = $allowedMimes[$mime];
+        $storedName = 'supplier_' . $supplierId . '_' . bin2hex(random_bytes(16)) . '.' . $extension;
+        $destination = $storageDirectory . $storedName;
+        if (!move_uploaded_file($file['tmp_name'], $destination)) {
+            return ['The document could not be saved. Check folder permissions.'];
+        }
+
+        $saved = $verification->saveSupplierDocument($supplierId, [
+            'document_type' => $docType,
+            'original_filename' => basename($file['name']),
+            'stored_filename' => $storedName,
+            'mime_type' => $mime,
+            'file_size' => $file['size']
+        ]);
+        if ($saved) $this->supplierRedirect('verification?status=document_uploaded');
+        @unlink($destination);
+        return ['The document metadata could not be saved.'];
+    }
+
     public function verification() {
         $supplierId = $this->requireSupplierSession();
+        $verification = $this->model('SupplierVerification');
         $formErrors = [];
         $flash = '';
         $flashType = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            if (!$this->verifySupplierCsrfToken()) {
-                $this->supplierRedirect('verification?status=csrf_error');
-            }
+            $this->requireSupplierCsrf('verification?status=csrf_error');
             $action = $_POST['action'] ?? '';
             if ($action === 'update_business') {
                 $companyName = trim($_POST['company_name'] ?? '');
                 $businessInfo = trim($_POST['business_information'] ?? '');
                 if ($companyName === '' || mb_strlen($companyName) > 150) {
                     $formErrors[] = 'Company name is required and must be 150 characters or fewer.';
-                } elseif ($this->productModel->updateSupplierBusinessInfo($supplierId, $companyName, $businessInfo)) {
+                } elseif ($verification->updateSupplierBusinessInfo($supplierId, $companyName, $businessInfo)) {
                     $this->supplierRedirect('verification?status=business_updated');
                 } else {
                     $formErrors[] = 'Business information could not be saved.';
                 }
             } elseif ($action === 'upload_document') {
-                $docType = trim($_POST['document_type'] ?? '');
-                $allowedDocTypes = ['Business Registration', 'Tax Certificate', 'Brand Authorization', 'Other'];
-                if (!in_array($docType, $allowedDocTypes, true)) $formErrors[] = 'Choose a valid document type.';
-
-                if (!isset($_FILES['document_file']) || $_FILES['document_file']['error'] !== UPLOAD_ERR_OK) {
-                    $formErrors[] = 'Choose a document to upload.';
-                } else {
-                    $file = $_FILES['document_file'];
-                    if ($file['size'] > 5 * 1024 * 1024) $formErrors[] = 'The maximum document size is 5 MB.';
-                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                    $mime = $finfo ? finfo_file($finfo, $file['tmp_name']) : false;
-                    if ($finfo) finfo_close($finfo);
-                    $allowedMimes = [
-                        'application/pdf' => 'pdf',
-                        'image/jpeg' => 'jpg',
-                        'image/png' => 'png',
-                        'image/webp' => 'webp'
-                    ];
-                    if (!$mime || !isset($allowedMimes[$mime])) $formErrors[] = 'Only PDF, JPG, PNG and WEBP files are accepted.';
-
-                    if (!$formErrors) {
-                        $extension = $allowedMimes[$mime];
-                        $storageDirectory = dirname(__DIR__, 2) . '/storage/supplier_documents/';
-                        if (!is_dir($storageDirectory) && !mkdir($storageDirectory, 0750, true) && !is_dir($storageDirectory)) {
-                            $formErrors[] = 'The secure document storage folder could not be created.';
-                        } else {
-                            $storedName = 'supplier_' . $supplierId . '_' . bin2hex(random_bytes(16)) . '.' . $extension;
-                            $destination = $storageDirectory . $storedName;
-                            if (!move_uploaded_file($file['tmp_name'], $destination)) {
-                                $formErrors[] = 'The document could not be saved. Check folder permissions.';
-                            } else {
-                                $saved = $this->productModel->saveSupplierDocument($supplierId, [
-                                    'document_type' => $docType,
-                                    'original_filename' => basename($file['name']),
-                                    'stored_filename' => $storedName,
-                                    'mime_type' => $mime,
-                                    'file_size' => $file['size']
-                                ]);
-                                if ($saved) $this->supplierRedirect('verification?status=document_uploaded');
-                                @unlink($destination);
-                                $formErrors[] = 'The document metadata could not be saved.';
-                            }
-                        }
-                    }
-                }
+                $formErrors = $this->uploadDocument($verification, $supplierId);
             } elseif ($action === 'delete_document') {
                 $documentId = (int)($_POST['document_id'] ?? 0);
-                $deleted = $this->productModel->deletePendingSupplierDocument($documentId, $supplierId);
+                $deleted = $verification->deletePendingSupplierDocument($documentId, $supplierId);
                 if ($deleted) {
-                    $filePath = dirname(__DIR__, 2) . '/storage/supplier_documents/' . basename($deleted['stored_filename']);
+                    $filePath = $this->documentDirectory() . basename($deleted['stored_filename']);
                     if (is_file($filePath)) @unlink($filePath);
                     $this->supplierRedirect('verification?status=document_deleted');
                 }
@@ -727,8 +711,8 @@ public function deleteProduct($id = null) {
         ];
         $status = $_GET['status'] ?? '';
         $data = [
-            'verification' => $this->productModel->getSupplierVerificationInfo($supplierId),
-            'documents' => $this->productModel->getSupplierDocuments($supplierId),
+            'verification' => $verification->getSupplierVerificationInfo($supplierId),
+            'documents' => $verification->getSupplierDocuments($supplierId),
             'csrfToken' => $this->supplierCsrfToken(),
             'flash' => $messages[$status] ?? '',
             'flashType' => $status && isset($messages[$status]) && !in_array($status, ['csrf_error','document_delete_failed'], true) ? 'success' : ($status ? 'error' : ''),
@@ -739,12 +723,13 @@ public function deleteProduct($id = null) {
 
     public function downloadDocument($id = null) {
         $supplierId = $this->requireSupplierSession();
-        $document = $this->productModel->getSupplierDocument((int)$id, $supplierId);
+        $verification = $this->model('SupplierVerification');
+        $document = $verification->getSupplierDocument((int)$id, $supplierId);
         if (!$document) {
             http_response_code(404);
             exit('Document not found.');
         }
-        $path = dirname(__DIR__, 2) . '/storage/supplier_documents/' . basename($document['stored_filename']);
+        $path = $this->documentDirectory() . basename($document['stored_filename']);
         if (!is_file($path)) {
             http_response_code(404);
             exit('Stored document is missing.');
