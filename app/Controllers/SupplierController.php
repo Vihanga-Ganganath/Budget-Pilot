@@ -156,16 +156,20 @@ class SupplierController extends Controller {
 
     public function overview() {
         $supplierId = $this->requireSupplierSession();
-        $noticeModel = $this->model('Notice');
         $data = [
-            'notices'  => $noticeModel->getActiveForAudience('supplier'),
             // Products of the logged-in supplier (for the live stat cards)
             'products' => $this->productModel->getProductsBySupplier($supplierId)
         ];
         $this->view('supplier/overview', $data);
     }
 
-    
+    public function notifications() {
+        $this->requireSupplierSession();
+        $this->view('supplier/notifications', [
+            'notices' => $this->model('Notice')->getActiveForAudience('supplier', null)
+        ]);
+    }
+
 public function catalog() {
 
     $supplierId = $this->requireSupplierSession();

@@ -4,7 +4,6 @@ $spActive = 'overview';
 $spActiveLink = false;
 
 $products = $data['products'] ?? [];
-$notices = $data['notices'] ?? [];
 
 // Calculate statistics using database records.
 $productIds = [];
@@ -92,39 +91,6 @@ $totalProducts = count($productIds);
         </a>
 
     </div>
-
-</section>
-
-<!-- Admin Notices -->
-<section class="card" style="margin-top:22px;">
-
-    <h2 class="section-title">Admin Notices</h2>
-
-    <?php if (!empty($notices)): ?>
-
-        <?php foreach ($notices as $notice): ?>
-
-            <div style="padding:12px 0;border-bottom:1px solid #E6E9F0;">
-
-                <strong>
-                    <?php echo htmlspecialchars($notice->title); ?>
-                </strong>
-
-                <p>
-                    <?php echo nl2br(htmlspecialchars($notice->message)); ?>
-                </p>
-
-            </div>
-
-        <?php endforeach; ?>
-
-    <?php else: ?>
-
-        <p class="small">
-            No announcements available.
-        </p>
-
-    <?php endif; ?>
 
 </section>
 
