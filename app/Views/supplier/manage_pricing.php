@@ -9,8 +9,8 @@ $history = $data['priceHistory'] ?? [];
 
 <div class="toolbar">
     <div>
-        <h1 class="page-title">Pricing &amp; Inventory</h1>
-        <p class="subtitle">Update product variant prices and stock quantities. Every change is recorded.</p>
+        <h1 class="page-title">Product Pricing</h1>
+        <p class="subtitle">Update product variant prices. Every change is recorded.</p>
     </div>
     <a class="btn" href="<?= URLROOT ?>/supplier/catalog">Back to Product Catalog</a>
 </div>
@@ -25,7 +25,6 @@ $history = $data['priceHistory'] ?? [];
     <div class="toolbar">
         <div>
             <h2 class="section-title">Your Product Variants</h2>
-            <p class="section-sub">Edit the price and available stock for each variant.</p>
         </div>
         <span class="pill blue"><?= count($variants) ?> variants</span>
     </div>
@@ -48,11 +47,8 @@ $history = $data['priceHistory'] ?? [];
                         <label>Price (<?= CURRENCY_CODE ?>)
                             <input class="input" type="number" name="price" min="0" step="0.01" required value="<?= htmlspecialchars((string)$variant['price']) ?>">
                         </label>
-                        <label>Stock quantity
-                            <input class="input" type="number" name="stock_quantity" min="0" step="1" required value="<?= (int)$variant['stock_quantity'] ?>">
-                        </label>
                         <label>Reason for change
-                            <input class="input" type="text" name="reason" maxlength="255" placeholder="e.g. Supplier price revision / restock">
+                            <input class="input" type="text" name="reason" maxlength="255" placeholder="e.g. Supplier price revision">
                         </label>
                         <button class="btn primary" type="submit">Save Changes</button>
                     </div>

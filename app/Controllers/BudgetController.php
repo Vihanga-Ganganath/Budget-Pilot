@@ -11,6 +11,75 @@ require_once APPROOT . '/Models/Customer/BudgetModel.php';
 class BudgetController extends Controller {
     private $budgetModel;
 
+    private function allowHistory(): bool {
+        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+            $this->loanError(405, 'Use GET.');
+            return false;
+        }
+        $token = $_SERVER['HTTP_X_HISTORY_CSRF'] ?? '';
+        if (empty($_SESSION['history_csrf']) || !hash_equals($_SESSION['history_csrf'], $token)) {
+            $this->loanError(403, 'Refresh the budget page to view history.');
+            return false;
+        }
+        return true;
+    }
+
+    public function history($category = '', $budget = '0') {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        $user = CustomerSession::requireCustomer();
+        if (!$this->allowHistory()) return;
+        $household = (int)($_SESSION['household_id'] ?? 0);
+        if (!$household) return $this->loanError(403, 'Household required.');
+        if (!ctype_digit($category) || !ctype_digit($budget)) return $this->loanError(404, 'Card not found.');
+        $data = $this->model('ExpenseModel')->fixedHistory($user, $household, (int)$category, (int)$budget);
+        if (!$data) return $this->loanError(404, 'Card not found.');
+        echo json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
+    }
+
+    public function loans(...$segments) {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        $user = CustomerSession::requireCustomer();
+        $household = (int)($_SESSION['household_id'] ?? 0);
+        $ledger = $this->budgetModel->loans();
+        if (!$household) return $this->loanError(403, 'Household required.');
+
+        if (count($segments) === 2 && $segments[1] === 'history' && ctype_digit($segments[0])) {
+            if (!$this->allowHistory()) return;
+            $data = $ledger->history($user, $household, (int)$segments[0]);
+            if (!$data) return $this->loanError(404, 'Loan not found.');
+            echo json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
+            return;
+        }
+        if ($segments !== ['payment'] && $segments !== ['setup']) return $this->loanError(404, 'Unknown action.');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return $this->loanError(405, 'Use POST.');
+        if (($_SESSION['household_role'] ?? '') !== 'head' || empty($_SESSION['loan_csrf'])
+            || !is_string($_POST['loan_csrf'] ?? null) || !hash_equals($_SESSION['loan_csrf'], $_POST['loan_csrf'])) {
+            return $this->loanError(403, 'Access denied. Refresh your budget.');
+        }
+        foreach ($_POST as $value) {
+            if (!is_string($value)) return $this->loanError(422, 'Invalid form fields.');
+        }
+        if (!ctype_digit($_POST['budget_id'] ?? '')) return $this->loanError(422, 'Select a saved budget.');
+        $setup = $segments === ['setup'];
+        try {
+            $id = $ledger->save($user, $household, (int)$_POST['budget_id'], $_POST, $setup);
+        } catch (DomainException $e) {
+            return $this->loanError(422, $e->getMessage());
+        } catch (PDOException $e) {
+            error_log('Loan transaction failed: ' . $e->getCode());
+            return $this->loanError(409, 'Could not save this loan. Reload and check the installment.');
+        }
+        Flash::set('customer_flash', $setup ? 'Loan linked.' : 'Loan payment recorded.', 'success');
+        echo json_encode(['loan_id' => $id]);
+    }
+
+    private function loanError(int $status, string $error): void {
+        http_response_code($status);
+        echo json_encode(['error' => $error]);
+    }
+
     public function __construct() {
         $this->budgetModel = new BudgetModel();
     }

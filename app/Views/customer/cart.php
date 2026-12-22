@@ -1,3 +1,4 @@
+<?php $_SESSION['cart_csrf'] ??= bin2hex(random_bytes(32)); ?>
 <?php $pageCss = 'customer/cart'; require APPROOT . '/Views/shared/header.php'; ?>
 <main class="main-content">
 
@@ -29,7 +30,7 @@
         <div class="cart-tracker-top">
             <div>
                 <span class="cart-tracker-label">Grocery Budget Status</span>
-                <strong class="cart-tracker-val"><?= formatMoney($cartSubtotal) ?></strong> 
+                <strong class="cart-tracker-val"><?= formatMoney($spentGrocery + $cartSubtotal) ?></strong> 
                 <span class="cart-tracker-budget">/ <?= formatMoney($groceryBudget) ?></span>
             </div>
             <?php if ($isExceeded): ?>
@@ -59,6 +60,7 @@
                 <h3 class="cart-items-title">Itemized List (<?= $totalCount ?> <?= $totalCount === 1 ? 'item' : 'items' ?>)</h3>
                 <?php if (!empty($items)): ?>
                     <form method="POST" action="<?= URLROOT ?>/cart/clear" onsubmit="return confirm('Are you sure you want to clear your cart?');">
+                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                         <button type="submit" class="cart-clear-link">Clear All</button>
                     </form>
                 <?php endif; ?>
@@ -86,15 +88,20 @@
                                 <div class="cart-item-info">
                                     <span class="cart-brand-tag"><?= htmlspecialchars($item['brand_name'] ?? 'Brand') ?></span>
                                     <h4 class="cart-item-name"><?= htmlspecialchars($item['product_name']) ?></h4>
-                                    <strong class="cart-item-price"><?= formatMoney((float)$item['price']) ?></strong>
+                                    <strong class="cart-item-price"><?= formatMoney($item['final_price']) ?></strong>
+                                    <?php $offerRow = $item; require APPROOT . '/Views/customer/promotion-price.php'; ?>
+                                    <?php if (!$item['available']): ?>
+                                        <span class="text-danger">This product is unavailable. Remove it to continue.</span>
+                                    <?php endif; ?>
                                     <?php if (!empty($item['unit_price'])): ?>
-                                        <span class="cart-unit-price">(<?= formatMoney((float)$item['unit_price']) ?>/unit)</span>
+                                        <span class="cart-unit-price">(<?= formatMoney((float)$item['unit_price']) ?>/<?= htmlspecialchars($item['unit_label']) ?>)</span>
                                     <?php endif; ?>
                                 </div>
                                 
                                 <!-- Quantity Controls -->
                                 <div class="cart-stepper">
                                     <form method="POST" action="<?= URLROOT ?>/cart/update" class="cart-stepper-form">
+                                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                         <input type="hidden" name="cart_id" value="<?= (int)$item['id'] ?>">
                                         <input type="hidden" name="quantity" value="<?= max(0, (int)$item['quantity'] - 1) ?>">
                                         <button type="submit" class="cart-stepper-btn">-</button>
@@ -103,6 +110,7 @@
                                         <?= (int)$item['quantity'] ?>
                                     </span>
                                     <form method="POST" action="<?= URLROOT ?>/cart/update" class="cart-stepper-form">
+                                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                         <input type="hidden" name="cart_id" value="<?= (int)$item['id'] ?>">
                                         <input type="hidden" name="quantity" value="<?= (int)$item['quantity'] + 1 ?>">
                                         <button type="submit" class="cart-stepper-btn">+</button>
@@ -112,6 +120,7 @@
                                 <div class="cart-item-total-col">
                                     <strong class="cart-item-subtotal"><?= formatMoney((float)$item['item_subtotal']) ?></strong>
                                     <form method="POST" action="<?= URLROOT ?>/cart/remove/<?= (int)$item['id'] ?>" onsubmit="return confirm('Remove this item from your cart?');">
+                                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                         <button type="submit" class="cart-remove-link">Remove</button>
                                     </form>
                                 </div>
@@ -134,7 +143,7 @@
                                     <div class="cart-compare-list">
                                         <?php foreach ($alternatives as $alt): ?>
                                             <?php 
-                                                $altPrice = (float)$alt['price'];
+                                                $altPrice = (float)$alt['final_price'];
                                                 $altUnitPrice = (float)($alt['unit_price'] > 0 ? $alt['unit_price'] : $altPrice);
                                                 $totalSaving = (float)($alt['total_saving'] ?? 0);
                                                 $isCheapest = !empty($alt['is_cheapest']);
@@ -143,11 +152,12 @@
                                                 <div class="cart-alt-info">
                                                     <div>
                                                         <strong class="cart-alt-name">
-                                                            <?= htmlspecialchars($alt['brand'] ?? 'Brand') ?> - <?= htmlspecialchars($alt['name']) ?>
+                                                            <?= htmlspecialchars($alt['brand_name'] ?? 'Brand') ?> - <?= htmlspecialchars($alt['name']) ?>
                                                         </strong>
                                                         <div class="cart-alt-pricing">
                                                             <strong class="cart-alt-price"><?= formatMoney($altPrice) ?></strong>
-                                                            <span>(<?= formatMoney($altUnitPrice) ?>/unit)</span>
+                                                            <?php $offerRow = $alt; require APPROOT . '/Views/customer/promotion-price.php'; ?>
+                                                            <span>(<?= formatMoney($altUnitPrice) ?>/<?= htmlspecialchars($alt['unit_label']) ?>)</span>
                                                         </div>
                                                     </div>
                                                     <?php if ($isCheapest): ?>
@@ -162,6 +172,7 @@
                                                     <?php endif; ?>
                                                 </div>
                                                 <form method="POST" action="<?= URLROOT ?>/cart/swap" class="cart-swap-form">
+                                                    <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                                     <input type="hidden" name="cart_item_id" value="<?= (int)$item['id'] ?>">
                                                     <input type="hidden" name="new_product_id" value="<?= (int)$alt['id'] ?>">
                                                     <button type="submit" class="btn cart-btn-switch <?= $isCheapest ? 'is-cheapest' : 'not-cheapest' ?>">
@@ -200,7 +211,7 @@
                 </div>
             <?php endif; ?>
             <div class="cart-summary-row mb-20">
-                <span>Remaining Grocery Budget</span>
+                <span>Remaining After Cart</span>
                 <strong class="<?= $remainingBudget < 0 ? 'text-danger' : 'text-success' ?>">
                     <?= formatMoney($remainingBudget) ?>
                 </strong>
@@ -208,7 +219,7 @@
 
             <?php if ($isExceeded): ?>
                 <div class="cart-alert-exceeded">
-                    Cart total (<?= formatMoney($cartSubtotal) ?>) exceeds Remaining Budget (<?= formatMoney($remainingBudget) ?>)!
+                    Over budget by <?= formatMoney(abs($remainingBudget)) ?> including this cart.
                 </div>
             <?php endif; ?>
 
@@ -218,13 +229,19 @@
                 </div>
             <?php endif; ?>
             
+            <?php if ($data['discount'] > 0): ?>
+                <div class="cart-summary-row"><span>Before discounts</span><span><?= formatMoney($data['original']) ?></span></div>
+                <div class="cart-summary-row"><span>Automatic savings</span><strong>−<?= formatMoney($data['discount']) ?></strong></div>
+            <?php endif; ?>
             <div class="cart-total-divider">
                 <strong class="cart-total-label">Total</strong>
                 <strong class="cart-total-value"><?= formatMoney($cartSubtotal) ?></strong>
             </div>
             
             <form method="POST" action="<?= URLROOT ?>/cart/checkout">
-                <button type="submit" class="btn cart-checkout-btn" <?= empty($items) ? 'disabled' : '' ?>>
+                <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
+                <input type="hidden" name="review" value="<?= htmlspecialchars($data['review']) ?>">
+                <button type="submit" class="btn cart-checkout-btn" <?= empty($items) || !$data['available'] ? 'disabled' : '' ?>>
                     Deduct From Grocery Budget
                 </button>
             </form>

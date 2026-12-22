@@ -1,5 +1,7 @@
 <?php
 
+require_once APPROOT . '/Models/Shared/PromotionPricingService.php';
+
 class Product {
     private $db;
 
@@ -75,16 +77,14 @@ public function createProduct($data) {
                 product_id,
                 variant_name,
                 sku,
-                price,
-                stock_quantity
+                price
             )
             VALUES
             (
                 :product_id,
                 :variant_name,
                 :sku,
-                :price,
-                :stock_quantity
+                :price
             )
         ";
 
@@ -95,7 +95,6 @@ public function createProduct($data) {
             ':variant_name'   => $data['variant_name'],
             ':sku'            => $sku,
             ':price'          => $data['price'],
-            ':stock_quantity' => $data['stock_quantity']
         ]);
 
         // Get the ID of the variant we just created
@@ -197,7 +196,6 @@ public function getProductById($productId, $supplierId) {
             pv.variant_name,
             pv.sku,
             pv.price,
-            pv.stock_quantity,
             pi.image_url
 
         FROM products p
@@ -247,7 +245,7 @@ public function updateProduct($data) {
 
         // Only update the variant displayed on the Edit Product form.
         $variantLock = $this->db->prepare(
-            "SELECT id, price, stock_quantity
+            "SELECT id, price
              FROM product_variants
              WHERE id = :variant_id AND product_id = :product_id
              FOR UPDATE"
@@ -287,19 +285,16 @@ public function updateProduct($data) {
         ]);
 
         $newPrice = round((float)$data['price'], 2);
-        $newStock = (int)$data['stock_quantity'];
         $oldPrice = (float)$oldVariant['price'];
-        $oldStock = (int)$oldVariant['stock_quantity'];
 
         $updateVariant = $this->db->prepare(
             "UPDATE product_variants
-             SET variant_name = :variant_name, price = :price, stock_quantity = :stock
+             SET variant_name = :variant_name, price = :price
              WHERE id = :variant_id AND product_id = :product_id"
         );
         $updateVariant->execute([
             ':variant_name' => $data['variant_name'],
             ':price' => $newPrice,
-            ':stock' => $newStock,
             ':variant_id' => (int)$data['variant_id'],
             ':product_id' => (int)$data['id']
         ]);
@@ -319,18 +314,6 @@ public function updateProduct($data) {
             ]);
         }
 
-        $stockDifference = $newStock - $oldStock;
-        if ($stockDifference !== 0) {
-            $inventory = $this->db->prepare(
-                "INSERT INTO inventory_logs (variant_id, change_amount, reason)
-                 VALUES (:variant_id, :change_amount, :reason)"
-            );
-            $inventory->execute([
-                ':variant_id' => (int)$data['variant_id'],
-                ':change_amount' => $stockDifference,
-                ':reason' => 'Product details updated'
-            ]);
-        }
 
         $this->db->commit();
         return true;
@@ -392,7 +375,7 @@ public function getProductCategories() {
                 ORDER BY id ASC
             ");
         }
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return (new PromotionPricingService($this->db))->priceRows($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /**

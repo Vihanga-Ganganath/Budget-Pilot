@@ -10,7 +10,13 @@ require_once APPROOT . '/Models/Customer/BudgetHelper.php';
 require_once APPROOT . '/Models/Customer/IncomeModel.php';
 require_once APPROOT . '/Models/Customer/ExpenseModel.php';
 
+require_once APPROOT . '/Models/Customer/LoanLedger.php';
+
 class BudgetModel {
+    public function loans(): LoanLedger {
+        return new LoanLedger($this->db);
+    }
+
     /** @var \PDO */
     private $db;
     private $incomeModel;
@@ -283,11 +289,17 @@ class BudgetModel {
             $cleanDurationMonths = null;
         }
 
+        // The form edits only the base allocation. Retain the last known
+        // snapshot until the next refresh replaces it (also for paid cards).
+        $amountUpdate = $isLoan
+            ? 'amount = :amount + COALESCE(penalty_amount, 0)'
+            : 'amount = :amount';
+
         // 1. If budgetId is provided and exists, update directly by primary key
         if (!empty($budgetId) && (int)$budgetId > 0) {
             $upStmt = $this->db->prepare("
                 UPDATE budgets 
-                SET amount = :amount,
+                SET $amountUpdate,
                     due_date = :due_date,
                     penalty_rate = :penalty_rate,
                     duration_months = :duration_months,
@@ -318,7 +330,7 @@ class BudgetModel {
         if ($existingId) {
             $upStmt = $this->db->prepare("
                 UPDATE budgets 
-                SET amount = :amount,
+                SET $amountUpdate,
                     due_date = :due_date,
                     penalty_rate = :penalty_rate,
                     duration_months = :duration_months,
@@ -373,8 +385,13 @@ class BudgetModel {
                     b.category_name,
                     b.category, b.custom_name, b.amount, b.budget_month, 
                     b.due_date, b.penalty_rate, b.duration_months, b.penalty_applied, b.is_paid,
-                    b.suggested_percent
+                    b.suggested_percent, raw.penalty_amount, l.id AS loan_id, l.principal_amount,
+                    l.interest_rate, l.start_date, l.remaining_balance, l.status,
+                    l.duration_months AS loan_term,
+                    (SELECT COUNT(*) FROM loan_payments lp WHERE lp.loan_id = l.id) AS payment_count
             FROM view_budget_category_details b
+            JOIN budgets raw ON raw.id = b.id
+            LEFT JOIN loans l ON l.id = raw.loan_id AND l.household_id = b.household_id
             WHERE b.household_id = ? AND b.budget_month = ?
             ORDER BY b.id ASC
         ");
@@ -404,8 +421,12 @@ class BudgetModel {
         $stmt = $this->db->prepare("
             SELECT b.id, b.household_id, b.user_id, b.category_id, b.category, 
                    b.custom_name, b.amount, b.due_date, b.penalty_rate, b.duration_months, b.penalty_applied, b.is_paid,
-                   b.category_name
+                   b.category_name, raw.penalty_amount, l.id AS loan_id, l.principal_amount, l.interest_rate,
+                   l.duration_months AS loan_term, l.remaining_balance, l.status,
+                   (SELECT COUNT(*) FROM loan_payments lp WHERE lp.loan_id = l.id) AS payment_count
             FROM view_budget_category_details b
+            JOIN budgets raw ON raw.id = b.id
+            LEFT JOIN loans l ON l.id = raw.loan_id AND l.household_id = b.household_id
             WHERE ((b.user_id = :user_id) OR (b.household_id IS NOT NULL AND b.household_id = :household_id))
               AND b.is_paid = 0
               AND b.amount > 0
@@ -418,7 +439,14 @@ class BudgetModel {
             ':household_id' => $householdId,
             ':month_str'    => $monthStr
         ]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $key => $row) {
+            if (strtolower(trim($row['category_name'])) !== 'loan') continue;
+            $part = LoanSchedule::forBudget($row);
+            if ($part) $rows[$key]['amount'] = $part['total'];
+            else unset($rows[$key]);
+        }
+        return $rows;
     }
 
     /**
@@ -430,8 +458,8 @@ class BudgetModel {
         $householdId = $this->resolveHouseholdId($userId, $householdId);
 
         $stmt = $this->db->prepare("
-            SELECT b.*
-            FROM view_budget_category_details b
+            SELECT b.*, raw.penalty_amount, raw.loan_id
+            FROM view_budget_category_details b JOIN budgets raw ON raw.id = b.id
             WHERE b.id = :id AND ((b.user_id = :user_id) OR (b.household_id IS NOT NULL AND b.household_id = :household_id))
             LIMIT 1
         ");
@@ -442,13 +470,31 @@ class BudgetModel {
         ]);
         $budget = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        if (!$budget) return false;
+        if (!$budget || $budget['is_paid']) return false;
+        if ($budget['loan_id']) {
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_SESSION['loan_csrf'])
+                || !is_string($_POST['loan_csrf'] ?? null)
+                || !hash_equals($_SESSION['loan_csrf'], $_POST['loan_csrf'])) return false;
+            $amount = $_POST['loan_amount'][$budgetId] ?? null;
+            if (!is_string($amount)) return false;
+            try {
+                return (bool)$this->loans()->save($userId, $householdId, $budgetId,
+                    ['loan_id' => (string)$budget['loan_id'], 'amount_paid' => $amount]);
+            } catch (DomainException $e) {
+                return false;
+            }
+        }
 
         $amount = (float)$budget['amount'];
+        if (strtolower(trim($budget['category_name'] ?? '')) === 'loan') {
+            $due = LoanSchedule::forBudget($budget);
+            if (!$due) return false;
+            $amount = $due['total'];
+        }
         $categoryId = (int)$budget['category_id'];
         $catName = $budget['category_name'] ?: 'Fixed Expense';
         $customName = $budget['custom_name'] ?? null;
-        $date = date('Y-m-d');
+        $date = isset($due) ? LoanSchedule::today() : date('Y-m-d');
         $desc = !empty($customName) ? "Fixed Payment: {$customName}" : "Fixed Payment: {$catName}";
 
         $ledgerDescription = !empty($customName) ? "{$customName} ({$catName})" : $desc;
@@ -458,8 +504,13 @@ class BudgetModel {
         );
 
         // 3. Mark the budget as paid in budgets table
-        $up = $this->db->prepare("UPDATE budgets SET is_paid = 1, updated_at = NOW() WHERE id = ?");
-        $up->execute([$budgetId]);
+        if (isset($due)) {
+            $up = $this->db->prepare("UPDATE budgets SET is_paid = 1, amount = ?, penalty_amount = ?, penalty_applied = ? WHERE id = ?");
+            $up->execute([$amount, $due['fee'], (int)($due['days'] > 0), $budgetId]);
+        } else {
+            $up = $this->db->prepare("UPDATE budgets SET is_paid = 1, updated_at = NOW() WHERE id = ?");
+            $up->execute([$budgetId]);
+        }
 
         return true;
     }
@@ -521,12 +572,12 @@ class BudgetModel {
         foreach ($unpaidBudgets as $b) {
             $displayName = !empty($b['custom_name']) ? $b['custom_name'] : $b['category_name'];
             $dueDateFormatted = date('M j, Y', strtotime($b['due_date']));
-            $penaltyRate = number_format((float)$b['penalty_rate'], 1);
+            $penaltyRate = number_format((float)$b['penalty_rate'], 2);
             $targetUserId = !empty($b['user_id']) ? (int)$b['user_id'] : $userId;
 
             $title = "Payment Reminder: " . $displayName;
             if (strtolower(trim($b['category_name'])) === 'loan' && (float)$b['penalty_rate'] > 0) {
-                $message = "Reminder: You have an upcoming payment for {$displayName} due on {$dueDateFormatted}. Pay on time to avoid a {$penaltyRate}% penalty.";
+                $message = "Reminder: You have an upcoming payment for {$displayName} due on {$dueDateFormatted}. Pay on time to avoid a one-time late fee of {$penaltyRate}% on this installment.";
             } else {
                 $message = "Reminder: You have an upcoming payment for {$displayName} due on {$dueDateFormatted}.";
             }
@@ -575,23 +626,20 @@ class BudgetModel {
         $period = BudgetHelper::normalizePeriodAndHousehold($this->db, $user_id, $month, $year);
         $monthStr = $period['month_str'];
         $householdId = $period['household_id'];
-        $today = date('Y-m-d');
+        $today = LoanSchedule::today();
 
-        // Find budgets where:
-        // - user_id or household_id matches
-        // - budget_month matches the requested month/year
-        // - due_date is past today
-        // - is_paid is false (0)
-        // - penalty_applied is false (0)
+        // Refresh unpaid loans even after the first notice. Previous fees are
+        // replaced, never added to the basis for the next day's charge.
         $stmt = $this->db->prepare("
-            SELECT b.id, b.household_id, b.user_id, b.category_id, b.category, b.custom_name, b.amount, 
-                   b.due_date, b.penalty_rate, b.category_name
+            SELECT b.*, raw.penalty_amount, raw.loan_id, l.principal_amount, l.start_date,
+                   l.duration_months AS loan_term, l.interest_rate, l.remaining_balance, l.status,
+                   (SELECT COUNT(*) FROM loan_payments lp WHERE lp.loan_id = l.id) AS payment_count
             FROM view_budget_category_details b
-            WHERE ((b.user_id = :user_id) OR (b.household_id IS NOT NULL AND b.household_id = :household_id))
-              AND b.due_date IS NOT NULL
-              AND b.due_date < :today
+            JOIN budgets raw ON raw.id = b.id
+            LEFT JOIN loans l ON l.id = raw.loan_id AND l.household_id = b.household_id
+            WHERE (b.user_id = :user_id OR b.household_id = :household_id)
+              AND (b.due_date < :today OR b.penalty_applied = 1)
               AND b.is_paid = 0
-              AND b.penalty_applied = 0
               AND DATE_FORMAT(b.budget_month, '%Y-%m') = :month_str
               AND LOWER(b.category_name) = 'loan'
         ");
@@ -617,35 +665,31 @@ class BudgetModel {
             }
 
             $catName = !empty($b['custom_name']) ? $b['custom_name'] : $baseCatName;
-            $dueDateFormatted = date('M d, Y', strtotime($b['due_date']));
+            $dueDateFormatted = !empty($b['due_date']) ? date('M d, Y', strtotime($b['due_date'])) : '';
 
-            // Calculate penalty: allocated_amount * penalty_rate / 100
-            $penalty = 0.00;
-            if ($penaltyRate > 0) {
-                $penalty = round($currentAmount * ($penaltyRate / 100), 2);
-            }
-            $newAmount = $currentAmount + $penalty;
+            $due = LoanSchedule::forBudget($b);
+            $penalty = $due['fee'] ?? 0.0;
+            $overdue = (int)(($due['days'] ?? 0) > 0);
+            $newAmount = round(LoanSchedule::budgetBase($b) + $penalty, 2);
+            if ($overdue === (int)$b['penalty_applied'] && $b['penalty_amount'] !== null
+                && $penalty == $b['penalty_amount']) continue;
 
-            // Update allocated_amount by adding penalty and set penalty_applied = 1
+            // Do not overwrite a competing payment, edit or fee refresh.
             $upStmt = $this->db->prepare("
-                UPDATE budgets 
-                SET amount = :new_amount, penalty_applied = 1, updated_at = NOW() 
-                WHERE id = :id
+                UPDATE budgets SET amount = ?, penalty_amount = ?, penalty_applied = ?, updated_at = NOW()
+                WHERE id = ? AND is_paid = 0 AND amount = ? AND penalty_applied = ?
+                  AND due_date <=> ? AND penalty_rate <=> ? AND loan_id <=> ?
             ");
-            $upStmt->execute([
-                ':new_amount' => $newAmount,
-                ':id'         => $budgetId
-            ]);
+            $upStmt->execute([$newAmount, $penalty, $overdue, $budgetId, $currentAmount,
+                $b['penalty_applied'], $b['due_date'], $b['penalty_rate'], $b['loan_id']]);
 
-            // Insert a reminder warning message into the user's notifications table
+            // Notify only when the installment first becomes overdue.
+            if (!$upStmt->rowCount() || !$overdue || $b['penalty_applied']) continue;
             $targetUserId = !empty($b['user_id']) ? (int)$b['user_id'] : $user_id;
             $title = "Overdue Alert: {$catName} Payment Past Due";
-            $message = "Your scheduled budget for {$catName} was due on {$dueDateFormatted} and remains unpaid. ";
-            if ($penalty > 0) {
-                $message .= "A late penalty of {$penaltyRate}% (" . formatMoney($penalty) . ") has been added. New allocated total is " . formatMoney($newAmount) . ".";
-            } else {
-                $message .= "Please record your payment of " . formatMoney($currentAmount) . " as soon as possible.";
-            }
+            $message = "Your payment for {$catName} was due on {$dueDateFormatted}. "
+                . "One-time late fee: {$penaltyRate}% of the installment. As of {$today}, "
+                . formatMoney($penalty) . " is included. Total due: " . formatMoney($due['total']) . ".";
 
             BudgetHelper::insertBudgetNotification(
                 $this->db, $targetUserId, $title, $message, 'Failed to insert overdue notification'
@@ -693,8 +737,8 @@ class BudgetModel {
             FROM budgets 
             WHERE ((household_id IS NOT NULL AND household_id = :household_id) OR user_id = :user_id)
               AND (
-                  (:category_id IS NOT NULL AND category_id = :category_id)
-                  OR (:category_name != '' AND (category = :category_name OR category LIKE :category_like))
+                  category_id = :category_id
+                  OR (:category_name != '' AND (category = :category_exact OR category LIKE :category_like))
               )
               AND DATE_FORMAT(budget_month, '%Y-%m') = :budget_month
             ORDER BY id DESC
@@ -704,6 +748,7 @@ class BudgetModel {
         $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
         $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
         $stmt->bindValue(':category_name', $categoryName, PDO::PARAM_STR);
+        $stmt->bindValue(':category_exact', $categoryName, PDO::PARAM_STR);
         $stmt->bindValue(':category_like', '%' . $categoryName . '%', PDO::PARAM_STR);
         $stmt->bindValue(':budget_month', $budgetMonth, PDO::PARAM_STR);
         $stmt->execute();
@@ -734,7 +779,7 @@ class BudgetModel {
 
         // Fetch current budget row
         $bStmt = $this->db->prepare("
-            SELECT id, amount, is_paid 
+            SELECT id, amount, is_paid, loan_id 
             FROM budgets 
             WHERE (user_id = :user_id OR (household_id IS NOT NULL AND household_id = :household_id))
               AND category_id = :category_id
@@ -748,7 +793,7 @@ class BudgetModel {
             ':month_str'   => $monthStr
         ]);
         $budget = $bStmt->fetch(PDO::FETCH_ASSOC);
-        if (!$budget || (float)$budget['amount'] <= 0) {
+        if (!$budget || !empty($budget['loan_id']) || (float)$budget['amount'] <= 0) {
             return false;
         }
 

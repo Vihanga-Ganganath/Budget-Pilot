@@ -362,3 +362,10 @@ h1, h2, h3, h4 {
 [hidden] {
     display: none !important;
 }
+
+/* Automatic product promotions */
+.bp-offer { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 13px; }
+.bp-offer del { color: #596273; font-weight: 400; }
+.bp-offer-label { background: #EEF5F0; color: #14532d; border: 1px solid #a8d6bb; border-radius: 6px; padding: 2px 6px; font-weight: 700; }
+.bp-offer small { color: #40594d; font-size: 12px; }
+.catalog-price-row, .pd-price-row, .cart-alt-pricing { flex-wrap: wrap; }

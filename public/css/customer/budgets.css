@@ -602,3 +602,66 @@
 #deleteFixedForm {
     display: none;
 }
+
+/* Use the fixed-card footer for status. Only overdue loans get the red treatment. */
+.fixed-item-card.bp-loan-card { background: #FFFFFF; }
+.fixed-item-card.bp-loan-card.is-past-due .bp-card-status {
+    background: #FEE2E2;
+    border-top-color: #DC2626;
+    color: #991B1B;
+    flex-wrap: wrap;
+}
+.bp-loan-summary { font-size: 13px; font-variant-numeric: tabular-nums; }
+.bp-loan-summary dl { margin: 12px 0; }
+.bp-loan-summary dl > div,
+.bp-loan-total {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 10px;
+    padding: 4px 0;
+}
+.bp-loan-summary dt, .bp-loan-summary small { color: var(--color-text-muted, #596273); }
+.bp-loan-summary dd { font-weight: 600; margin: 0 0 0 auto; }
+.bp-loan-summary small { display: block; font-size: 12px; line-height: 1.45; }
+.bp-loan-total {
+    border-top: 1px solid var(--color-border, #E2E8F0);
+    padding: 12px 0;
+    margin-top: 10px;
+    font-weight: 600;
+}
+.bp-loan-total strong { color: var(--color-text, #111827); font-size: 16px; }
+.bp-history-link {
+    align-self: flex-start;
+    margin: auto 0 10px;
+    color: #6330b2;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.bp-history-link:hover { color: #452487; }
+.bp-history-link:focus-visible { outline: 2px solid #7C3AED; outline-offset: 3px; }
+.bp-history-link + .bp-card-status { margin-top: 0; }
+.bp-loan-dialog {
+    width: min(650px, 94vw);
+    max-height: 88vh;
+    margin: auto;
+    padding: 22px;
+    border: 0;
+    border-radius: 14px;
+    color: var(--color-text);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.bp-loan-dialog::backdrop { background: rgb(15 23 42 / 42%); }
+.bp-loan-dialog p { margin: 12px 0; }
+.bp-loan-close { float: right; border: 0; background: transparent; cursor: pointer; font-size: 22px; }
+.bp-loan-dialog [data-history] { border-left: 3px solid #16A34A; padding-left: 8px; }
+.bp-loan-scroll { overflow-x: auto; }
+.bp-loan-dialog table { width: 100%; font-size: 12px; border-collapse: collapse; }
+.bp-loan-dialog th, .bp-loan-dialog td { padding: 8px 5px; white-space: nowrap; text-align: right; border-bottom: 1px solid var(--color-border); }
+.bp-loan-dialog th { background: #EEF5F0; }
+.bp-loan-dialog :is(th,td):first-child { text-align: left; }
+.bp-loan-dialog td small { display: block; max-width: 12rem; white-space: normal; }
