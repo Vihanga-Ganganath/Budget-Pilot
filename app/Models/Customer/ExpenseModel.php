@@ -14,13 +14,32 @@ class ExpenseModel {
         $this->db = $db ?? (new Database())->getConnection();
     }
 
+    public function recordGroceryCheckout(int $user, int $household, array $cart): void {
+        // Snapshot the discount in both ledgers, independent of later campaign edits.
+        $summary = 'Grocery Purchase: ';
+        if ($cart['discount'] > 0) {
+            $summary .= 'Original ' . formatMoney($cart['original']) . ', discount '
+                . formatMoney($cart['discount']) . '. ';
+        }
+        $names = array_column($cart['items'], 'product_name');
+        $summary .= implode(', ', array_slice($names, 0, 3)) . (count($names) > 3 ? '…' : '');
+        $stmt = $this->db->prepare("SELECT id, CURRENT_DATE AS paid_on FROM transaction_categories
+            WHERE name = 'Grocery' AND type = 'expense' AND household_id IS NULL ORDER BY id LIMIT 1");
+        $stmt->execute();
+        $category = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$category) throw new DomainException('Grocery category unavailable. Your cart was kept.');
+        $note = mb_substr($summary, 0, 255);
+        $this->recordCategorizedExpense($user, $household, $category['id'], 'Grocery',
+            $cart['subtotal'], $category['paid_on'], $note, null, $note);
+    }
+
     // Saves one expense (the person who adds it is recorded in user_id).
-    public function recordTransactionOnly($householdId, $userId, $categoryId, $amount, $date, $description) {
+    public function recordTransactionOnly($householdId, $userId, $categoryId, $amount, $date, $description, $loanId = null) {
         $stmt = $this->db->prepare(
-            "INSERT INTO transactions (household_id, user_id, category_id, type, amount, transaction_date, description)
-             VALUES (?, ?, ?, 'expense', ?, ?, ?)"
+            "INSERT INTO transactions (household_id, user_id, category_id, type, amount, transaction_date, description, loan_id)
+             VALUES (?, ?, ?, 'expense', ?, ?, ?, ?)"
         );
-        return $stmt->execute([$householdId, $userId, $categoryId, $amount, $date, $description]);
+        return $stmt->execute([$householdId, $userId, $categoryId, $amount, $date, $description, $loanId]);
     }
 
     // This month's spending for every category (0 when nothing was spent).
@@ -36,6 +55,54 @@ class ExpenseModel {
         );
         $stmt->execute([$householdId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    // Fixed payments have no budget_id in either ledger. Match the saved
+    // category and custom name across months, keeping unnamed cards separate.
+    public function fixedHistory(int $user, int $household, int $category, int $budget): ?array {
+        $scope = $this->db->prepare("SELECT c.name, NULLIF(TRIM(b.custom_name), '') AS item
+            FROM transaction_categories c
+            JOIN users u ON u.id = ? AND u.household_id = ? AND u.role = 'customer'
+            LEFT JOIN budgets b ON b.id = ? AND b.category_id = c.id AND b.household_id = u.household_id
+            WHERE c.id = ? AND c.type = 'expense' AND LOWER(TRIM(c.name)) IN ('rent','tuition')
+              AND (c.household_id IS NULL OR c.household_id = u.household_id)
+              AND (? = 0 OR b.id IS NOT NULL)");
+        $scope->execute([$user, $household, $budget, $category, $budget]);
+        $card = $scope->fetch(PDO::FETCH_ASSOC);
+        if (!$card) return null;
+
+        // Prefer expenses. The fixed-payment shortcut mirrors a named expense
+        // as "Name (Rent)" or "Name (Tuition)" in transactions.
+        $stmt = $this->db->prepare("SELECT paid_at, amount_paid, note FROM (
+                SELECT expense_date AS paid_at, amount AS amount_paid, description AS note,
+                       custom_name AS item, id
+                FROM expenses
+                WHERE household_id = ? AND (category_id = ? OR (category_id IS NULL AND category = ?))
+                UNION ALL
+                SELECT t.transaction_date, t.amount, t.description,
+                       COALESCE(NULLIF(TRIM(t.custom_name), ''),
+                           CASE WHEN RIGHT(t.description, CHAR_LENGTH(?) + 3) = CONCAT(' (', ?, ')')
+                                THEN LEFT(t.description, CHAR_LENGTH(t.description) - CHAR_LENGTH(?) - 3) END),
+                       t.id
+                FROM transactions t
+                WHERE t.household_id = ? AND t.category_id = ? AND t.type = 'expense'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM expenses e
+                      WHERE e.household_id = t.household_id AND e.user_id = t.user_id
+                        AND (e.category_id = t.category_id OR (e.category_id IS NULL AND e.category = ?))
+                        AND e.amount = t.amount AND e.expense_date = t.transaction_date
+                        AND (e.description <=> t.description OR t.description IN (
+                            CONCAT(e.custom_name, ' (', ?, ')'), e.custom_name,
+                            CONCAT(e.custom_name, ' - ', e.description)))
+                  )
+            ) history
+            WHERE NULLIF(TRIM(item), '') <=> ?
+            ORDER BY paid_at DESC, id DESC");
+        $name = $card['name'];
+        $stmt->execute([$household, $category, $name, $name, $name, $name,
+            $household, $category, $name, $name, $card['item']]);
+        $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return ['payments' => $payments, 'total_paid' => round(array_sum(array_column($payments, 'amount_paid')), 2)];
     }
 
     // Every transaction of the household (expenses and income), newest first.
@@ -129,7 +196,7 @@ class ExpenseModel {
         return $this->recordCategorizedExpense($userId, $householdId, $categoryId, $categoryName, $amount, $date, $description, $cleanCustomName, $txDesc);
     }
 
-    public function recordCategorizedExpense($userId, $householdId, $categoryId, $categoryName, $amount, $date, $description, $cleanCustomName, $txDesc) {
+    public function recordCategorizedExpense($userId, $householdId, $categoryId, $categoryName, $amount, $date, $description, $cleanCustomName, $txDesc, $loanId = null) {
         // 1. Insert into expenses table
         $query = "
             INSERT INTO expenses (
@@ -148,16 +215,17 @@ class ExpenseModel {
         $stmt->bindValue(':amount', $amount);
         $stmt->bindValue(':expense_date', $date, PDO::PARAM_STR);
         $stmt->bindValue(':description', $description, PDO::PARAM_STR);
-        $this->db->beginTransaction();
+        $ownTransaction = !$this->db->inTransaction();
+        if ($ownTransaction) $this->db->beginTransaction();
         try {
             if (!$stmt->execute() ||
-                !$this->recordTransactionOnly($householdId, $userId, $categoryId, $amount, $date, $txDesc)) {
+                !$this->recordTransactionOnly($householdId, $userId, $categoryId, $amount, $date, $txDesc, $loanId)) {
                 throw new RuntimeException('Could not save both expense records.');
             }
-            $this->db->commit();
+            if ($ownTransaction) $this->db->commit();
             return true;
         } catch (Throwable $e) {
-            if ($this->db->inTransaction()) {
+            if ($ownTransaction && $this->db->inTransaction()) {
                 $this->db->rollBack();
             }
             throw $e;
@@ -192,11 +260,11 @@ class ExpenseModel {
             FROM expenses 
             WHERE (
                 user_id = :user_id 
-                OR (:household_id IS NOT NULL AND household_id = :household_id)
+                OR household_id = :household_id
             )
             AND (
-                (:category_id IS NOT NULL AND category_id = :category_id)
-                OR (:category_name != '' AND (category = :category_name OR category LIKE :category_like))
+                category_id = :category_id
+                OR (:category_name != '' AND (category = :category_exact OR category LIKE :category_like))
             )
             AND DATE_FORMAT(expense_date, '%Y-%m') = :month
         ";
@@ -206,6 +274,7 @@ class ExpenseModel {
         $stmt->bindValue(':household_id', $householdId, PDO::PARAM_INT);
         $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
         $stmt->bindValue(':category_name', $categoryName, PDO::PARAM_STR);
+        $stmt->bindValue(':category_exact', $categoryName, PDO::PARAM_STR);
         $stmt->bindValue(':category_like', '%' . $categoryName . '%', PDO::PARAM_STR);
         $stmt->bindValue(':month', $month, PDO::PARAM_STR);
         $stmt->execute();
@@ -218,12 +287,12 @@ class ExpenseModel {
                 SELECT COALESCE(SUM(t.amount), 0.00) AS total
                 FROM transactions t
                 LEFT JOIN transaction_categories tc ON t.category_id = tc.id
-                WHERE (t.user_id = :user_id OR (:household_id IS NOT NULL AND t.household_id = :household_id))
+                WHERE (t.user_id = :user_id OR t.household_id = :household_id)
                   AND t.type = 'expense'
                   AND DATE_FORMAT(t.transaction_date, '%Y-%m') = :month
                   AND (
-                      (:category_id IS NOT NULL AND t.category_id = :category_id)
-                      OR (:category_name != '' AND (tc.name LIKE :category_like OR t.description LIKE :category_like))
+                      t.category_id = :category_id
+                      OR (:category_name != '' AND (tc.name LIKE :category_like OR t.description LIKE :description_like))
                   )
             ";
             $txStmt = $this->db->prepare($txQuery);
@@ -233,6 +302,7 @@ class ExpenseModel {
             $txStmt->bindValue(':category_name', $categoryName, PDO::PARAM_STR);
             $txStmt->bindValue(':category_like', '%' . $categoryName . '%', PDO::PARAM_STR);
             $txStmt->bindValue(':month', $month, PDO::PARAM_STR);
+            $txStmt->bindValue(':description_like', '%' . $categoryName . '%', PDO::PARAM_STR);
             $txStmt->execute();
 
             $total = (float)$txStmt->fetchColumn();

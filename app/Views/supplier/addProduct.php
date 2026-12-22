@@ -38,14 +38,10 @@
                 </select>
             </div>
         </div>
-        <div class="form-row-3 add-product-row-3">
+        <div class="form-row-2 add-product-row-2">
             <div class="form-group">
                 <label class="add-product-label">Variant / Size</label>
                 <input type="text" name="variant_name" class="form-control add-product-input" placeholder="e.g., 1L, 500g" required>
-            </div>
-            <div class="form-group">
-                <label class="add-product-label">Initial Stock Quantity</label>
-                <input type="number" min="0" step="1" name="stock_quantity" class="form-control add-product-input" value="0" required>
             </div>
             <div class="form-group">
                 <label class="add-product-label">Price (<?= CURRENCY_CODE ?>)</label>

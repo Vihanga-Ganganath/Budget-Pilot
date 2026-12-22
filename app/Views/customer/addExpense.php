@@ -1,6 +1,7 @@
 <?php $pageCss = 'customer/addExpense'; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
 $old = $data['old'];
+$_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
 ?>
 
 <header class="content-header">
@@ -28,6 +29,10 @@ $old = $data['old'];
             </div>
             <form method="post" action="<?php echo URLROOT; ?>/customer/markAllAsPaid" class="m-0">
                 <input type="hidden" name="action" value="mark_all_as_paid">
+                <input type="hidden" name="loan_csrf" value="<?= htmlspecialchars($_SESSION['loan_csrf']) ?>">
+                <?php foreach ($data['pending_fixed'] as $item): if (!empty($item['loan_id'])): ?>
+                    <input type="hidden" name="loan_amount[<?= (int)$item['id'] ?>]" value="<?= (float)$item['amount'] ?>">
+                <?php endif; endforeach; ?>
                 <button type="submit" class="pending-pay-all-btn">
                     I paid all (<?php echo count($data['pending_fixed']); ?>)
                 </button>
@@ -60,7 +65,7 @@ $old = $data['old'];
                             <?php endif; ?>
                             <?php if (strtolower(trim($pf['category_name'])) === 'loan'): ?>
                                 <?php if (!empty($pf['penalty_rate']) && (float)$pf['penalty_rate'] > 0): ?>
-                                    <div class="mt-2">Penalty: <?php echo number_format($pf['penalty_rate'], 1); ?>%</div>
+                                    <div class="mt-2">One-time late fee: <?php echo number_format($pf['penalty_rate'], 2); ?>%</div>
                                 <?php endif; ?>
                                 <?php if (!empty($pf['duration_months'])): ?>
                                     <div class="mt-2">Duration: <?php echo (int)$pf['duration_months']; ?> months</div>
@@ -71,6 +76,10 @@ $old = $data['old'];
 
                     <form method="post" action="<?php echo URLROOT; ?>/customer/markAsPaid" class="m-0">
                         <input type="hidden" name="action" value="mark_as_paid">
+                        <?php if (!empty($pf['loan_id'])): ?>
+                            <input type="hidden" name="loan_csrf" value="<?= htmlspecialchars($_SESSION['loan_csrf']) ?>">
+                            <input type="hidden" name="loan_amount[<?= (int)$pf['id'] ?>]" value="<?= (float)$pf['amount'] ?>">
+                        <?php endif; ?>
                         <input type="hidden" name="budget_id" value="<?php echo $pf['id']; ?>">
                         <button type="submit" class="pending-pay-btn">
                             Paid it (<?php echo formatMoney($pf['amount']); ?>)

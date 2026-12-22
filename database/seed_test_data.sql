@@ -32,24 +32,24 @@ INSERT INTO bp_demo_accounts VALUES
 CREATE TEMPORARY TABLE bp_demo_catalog (
     sku VARCHAR(100) PRIMARY KEY, supplier_email VARCHAR(150), name VARCHAR(255),
     brand VARCHAR(150), category VARCHAR(100), product_group VARCHAR(150),
-    pack VARCHAR(50), quantity DECIMAL(10,2), price DECIMAL(10,2), stock INT, approval VARCHAR(20)
+    pack VARCHAR(50), quantity DECIMAL(10,2), price DECIMAL(10,2), approval VARCHAR(20)
 );
 
 -- Quantities use consistent units within each comparison group.
 INSERT INTO bp_demo_catalog VALUES
-    ('BP-LK-SAM5', 'chamara@example.test', 'Samba Rice', 'Wewa', 'Rice', 'Samba Rice', '5 kg', 5, 1425, 45, 'Approved'),
-    ('BP-LK-SAM1', 'nadeesha@example.test', 'Samba Rice', 'Hela Govi', 'Rice', 'Samba Rice', '1 kg', 1, 305, 80, 'Approved'),
-    ('BP-LK-NAD5', 'chamara@example.test', 'Nadu Rice', 'Wewa', 'Rice', 'Nadu Rice', '5 kg', 5, 1175, 38, 'Approved'),
-    ('BP-LK-DHAL', 'chamara@example.test', 'Red Lentils (Masoor Dhal)', 'Wewa', 'Pulses', 'Red Lentils', '1 kg', 1, 340, 72, 'Approved'),
-    ('BP-LK-OIL', 'chamara@example.test', 'Pure Coconut Oil', 'Polwatta', 'Cooking Oils', 'Coconut Oil', '1 L', 1, 1190, 32, 'Approved'),
-    ('BP-LK-TEA', 'nadeesha@example.test', 'Ceylon Black Tea', 'Hanthana Leaf', 'Tea', 'Black Tea', '200 g', 200, 590, 40, 'Approved'),
-    ('BP-LK-DC', 'nadeesha@example.test', 'Desiccated Coconut', 'Polwatta', 'Coconut Products', 'Desiccated Coconut', '250 g', 250, 495, 22, 'Approved'),
-    ('BP-LK-KIT', 'nadeesha@example.test', 'Kithul Treacle', 'Dumbara Kithul', 'Sweeteners', 'Kithul Treacle', '375 ml', 375, 1350, 16, 'Approved'),
-    ('BP-LK-CUR', 'nadeesha@example.test', 'Roasted Curry Powder', 'Hela Thuna Paha', 'Spices', 'Curry Powder', '100 g', 100, 285, 45, 'Approved'),
-    ('BP-LK-SOY', 'malini@example.test', 'Devilled Soya Meat', 'Kelani Soy', 'Soya Products', 'Soya Meat', '90 g', 90, 175, 62, 'Approved'),
-    ('BP-LK-BRD', 'malini@example.test', 'Roast Paan', 'Kelani Bakery', 'Bakery', 'Bread', '450 g', 450, 165, 28, 'Approved'),
-    ('BP-LK-MILK', 'malini@example.test', 'Fresh Cow Milk', 'Hill Pastures', 'Dairy', 'Fresh Milk', '1 L', 1, 520, 35, 'Approved'),
-    ('BP-LK-CURD', 'malini@example.test', 'Buffalo Curd', 'Hill Pastures', 'Dairy', 'Curd', '500 g', 500, 490, 18, 'Pending');
+    ('BP-LK-SAM5', 'chamara@example.test', 'Samba Rice', 'Wewa', 'Rice', 'Samba Rice', '5 kg', 5, 1425, 'Approved'),
+    ('BP-LK-SAM1', 'nadeesha@example.test', 'Samba Rice', 'Hela Govi', 'Rice', 'Samba Rice', '1 kg', 1, 305, 'Approved'),
+    ('BP-LK-NAD5', 'chamara@example.test', 'Nadu Rice', 'Wewa', 'Rice', 'Nadu Rice', '5 kg', 5, 1175, 'Approved'),
+    ('BP-LK-DHAL', 'chamara@example.test', 'Red Lentils (Masoor Dhal)', 'Wewa', 'Pulses', 'Red Lentils', '1 kg', 1, 340, 'Approved'),
+    ('BP-LK-OIL', 'chamara@example.test', 'Pure Coconut Oil', 'Polwatta', 'Cooking Oils', 'Coconut Oil', '1 L', 1, 1190, 'Approved'),
+    ('BP-LK-TEA', 'nadeesha@example.test', 'Ceylon Black Tea', 'Hanthana Leaf', 'Tea', 'Black Tea', '200 g', 200, 590, 'Approved'),
+    ('BP-LK-DC', 'nadeesha@example.test', 'Desiccated Coconut', 'Polwatta', 'Coconut Products', 'Desiccated Coconut', '250 g', 250, 495, 'Approved'),
+    ('BP-LK-KIT', 'nadeesha@example.test', 'Kithul Treacle', 'Dumbara Kithul', 'Sweeteners', 'Kithul Treacle', '375 ml', 375, 1350, 'Approved'),
+    ('BP-LK-CUR', 'nadeesha@example.test', 'Roasted Curry Powder', 'Hela Thuna Paha', 'Spices', 'Curry Powder', '100 g', 100, 285, 'Approved'),
+    ('BP-LK-SOY', 'malini@example.test', 'Devilled Soya Meat', 'Kelani Soy', 'Soya Products', 'Soya Meat', '90 g', 90, 175, 'Approved'),
+    ('BP-LK-BRD', 'malini@example.test', 'Roast Paan', 'Kelani Bakery', 'Bakery', 'Bread', '450 g', 450, 165, 'Approved'),
+    ('BP-LK-MILK', 'malini@example.test', 'Fresh Cow Milk', 'Hill Pastures', 'Dairy', 'Fresh Milk', '1 L', 1, 520, 'Approved'),
+    ('BP-LK-CURD', 'malini@example.test', 'Buffalo Curd', 'Hill Pastures', 'Dairy', 'Curd', '500 g', 500, 490, 'Pending');
 
 START TRANSACTION;
 
@@ -122,16 +122,19 @@ SELECT DISTINCT d.category FROM bp_demo_catalog d
 WHERE NOT EXISTS (SELECT 1 FROM product_categories c WHERE c.name = d.category);
 
 INSERT INTO products (supplier_id, sku, category_id, name, brand, category, product_group,
-                      price, size, unit_price, status, admin_verification)
+                      price, size, unit_price, description, status, admin_verification)
 SELECT u.id, d.sku, (SELECT MIN(id) FROM product_categories WHERE name = d.category),
        d.name, d.brand, d.category, d.product_group, d.price, d.pack,
-       ROUND(d.price / d.quantity, 2), 'Active', d.approval
+       ROUND(d.price / d.quantity, 2),
+       CASE WHEN d.sku = 'BP-LK-CURD' THEN 'Traditional Sri Lankan buffalo milk curd in a 500 g pot. Serve chilled with kithul treacle.'
+            ELSE CONCAT(d.brand, ' ', d.name, ' (', d.pack, ')') END,
+       'Active', d.approval
 FROM bp_demo_catalog d
 JOIN users u ON u.email = d.supplier_email AND u.role = 'supplier' AND u.password_hash = @demo_hash
 WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p.sku = d.sku);
 
-INSERT INTO product_variants (product_id, variant_name, sku, price, stock_quantity)
-SELECT p.id, d.pack, d.sku, d.price, d.stock
+INSERT INTO product_variants (product_id, variant_name, sku, price)
+SELECT p.id, d.pack, d.sku, d.price
 FROM bp_demo_catalog d JOIN products p ON p.sku = d.sku
 JOIN users u ON u.id = p.supplier_id AND u.email = d.supplier_email AND u.password_hash = @demo_hash
 WHERE NOT EXISTS (SELECT 1 FROM product_variants v WHERE v.sku = d.sku);

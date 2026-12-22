@@ -203,8 +203,6 @@ public function catalog() {
 
             $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
             $priceRaw = $_POST['price'] ?? '';
-            $stockRaw = $_POST['stock_quantity'] ?? '';
-            $stock = filter_var($stockRaw, FILTER_VALIDATE_INT);
             $validCategoryIds = array_map('intval', array_column($categories, 'id'));
             $status = $_POST['status'] ?? 'Active';
 
@@ -212,7 +210,6 @@ public function catalog() {
                 empty(trim($_POST['name'] ?? '')) ||
                 !$categoryId || !in_array((int)$categoryId, $validCategoryIds, true) ||
                 !is_numeric($priceRaw) || (float)$priceRaw < 0 ||
-                $stock === false || $stock < 0 ||
                 !in_array($status, ['Active', 'Inactive', 'Discontinued', 'Coming Soon'], true)
             ) {
                 $this->supplierRedirect('editProduct/' . $productId . '?status=invalid');
@@ -230,7 +227,6 @@ public function catalog() {
                 'document_url' => trim($_POST['document_url'] ?? ''),
                 'variant_name' => trim($_POST['variant_name'] ?? 'Default'),
                 'price' => round((float)$priceRaw, 2),
-                'stock_quantity' => (int)$stock,
                 'status' => $status
             ];
 
@@ -305,15 +301,12 @@ public function deleteProduct($id = null) {
         $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
         $validCategoryIds = array_map('intval', array_column($categories, 'id'));
         $priceRaw = $_POST['price'] ?? '';
-        $stockRaw = $_POST['stock_quantity'] ?? '0';
-        $stock = filter_var($stockRaw, FILTER_VALIDATE_INT);
 
         if (
             empty(trim($_POST['name'] ?? '')) ||
             !$categoryId || !in_array((int)$categoryId, $validCategoryIds, true) ||
             empty(trim($_POST['variant_name'] ?? '')) ||
-            !is_numeric($priceRaw) || (float)$priceRaw < 0 ||
-            $stock === false || $stock < 0
+            !is_numeric($priceRaw) || (float)$priceRaw < 0
         ) {
             $this->supplierRedirect('addProduct?status=invalid');
         }
@@ -328,7 +321,6 @@ public function deleteProduct($id = null) {
             'document_url' => trim($_POST['document_url'] ?? ''),
             'variant_name' => trim($_POST['variant_name']),
             'price' => round((float)$priceRaw, 2),
-            'stock_quantity' => (int)$stock,
             'status' => $_POST['status'] ?? 'Active'
         ];
 
@@ -462,24 +454,22 @@ public function deleteProduct($id = null) {
             $this->requireSupplierCsrf('manage_pricing?status=csrf_error');
             $variantId = (int)($_POST['variant_id'] ?? 0);
             $price = $_POST['price'] ?? '';
-            $stock = $_POST['stock_quantity'] ?? '';
-            $reason = trim($_POST['reason'] ?? 'Supplier price/stock update');
+            $reason = trim($_POST['reason'] ?? 'Supplier price update');
 
-            if ($variantId < 1 || !is_numeric($price) || (float)$price < 0 ||
-                filter_var($stock, FILTER_VALIDATE_INT) === false || (int)$stock < 0) {
+            if ($variantId < 1 || !is_numeric($price) || (float)$price < 0) {
                 $this->supplierRedirect('manage_pricing?status=invalid');
             }
 
             $ok = $pricing->updateSupplierVariant(
-                $supplierId, $variantId, (float)$price, (int)$stock, $reason
+                $supplierId, $variantId, (float)$price, $reason
             );
             $this->supplierRedirect($ok ? 'manage_pricing?status=updated' : 'manage_pricing?status=failed');
         }
 
         $messages = [
-            'updated' => 'Price and inventory were updated successfully.',
+            'updated' => 'Price was updated successfully.',
             'failed' => 'The update could not be completed. Check that the variant belongs to your account.',
-            'invalid' => 'Enter a valid non-negative price and stock quantity.',
+            'invalid' => 'Enter a non-negative price.',
             'csrf_error' => 'Your form session expired. Please try again.'
         ];
         $status = $_GET['status'] ?? '';
@@ -498,7 +488,6 @@ public function deleteProduct($id = null) {
         $formValues = [
             'title' => trim($post['title'] ?? ''),
             'description' => trim($post['description'] ?? ''),
-            'promo_code' => strtoupper(trim($post['promo_code'] ?? '')),
             'discount_type' => $post['discount_type'] ?? 'percentage',
             'discount_value' => $post['discount_value'] ?? '',
             'buy_quantity' => (int)($post['buy_quantity'] ?? 0),
@@ -530,9 +519,11 @@ public function deleteProduct($id = null) {
                 $formValues['discount_value'] = (float)$formValues['discount_value'];
             }
         }
-        $start = DateTime::createFromFormat('Y-m-d\\TH:i', $formValues['start_date']);
-        $end = DateTime::createFromFormat('Y-m-d\\TH:i', $formValues['end_date']);
-        if (!$start || !$end || $end <= $start) {
+        $start = DateTime::createFromFormat('!Y-m-d\\TH:i', $formValues['start_date']);
+        $end = DateTime::createFromFormat('!Y-m-d\\TH:i', $formValues['end_date']);
+        if (!$start || !$end || $end <= $start
+            || $start->format('Y-m-d\TH:i') !== $formValues['start_date']
+            || $end->format('Y-m-d\TH:i') !== $formValues['end_date']) {
             $formErrors[] = 'Choose a valid start and end date; the end must be later than the start.';
         }
         if (!$productIds) $formErrors[] = 'Select at least one product for this promotion.';
@@ -579,7 +570,7 @@ public function deleteProduct($id = null) {
                         $result = $promotions->updateSupplierPromotion($promotionId, $supplierId, $payload, $postedProductIds);
                         if ($result) $this->supplierRedirect('promotions?status=updated');
                     }
-                    $formErrors[] = 'The promotion could not be saved. Check that the code is unique and the selected products belong to your account.';
+                    $formErrors[] = 'The promotion could not be saved. Check that the selected products belong to your account.';
                 }
             }
         }

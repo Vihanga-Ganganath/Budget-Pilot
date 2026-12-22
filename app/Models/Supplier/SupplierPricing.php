@@ -8,7 +8,7 @@ class SupplierPricing {
 
     public function getSupplierVariants($supplierId) {
         $sql = "SELECT pv.id AS variant_id, pv.product_id, pv.variant_name,
-                       pv.sku, pv.price, pv.stock_quantity, pv.is_hidden,
+                       pv.sku, pv.price, pv.is_hidden,
                        p.name AS product_name, p.status AS product_status,
                        pc.name AS category_name
                 FROM product_variants pv
@@ -21,12 +21,12 @@ class SupplierPricing {
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function updateSupplierVariant($supplierId, $variantId, $newPrice, $newStock, $reason = 'Supplier inventory update') {
+    public function updateSupplierVariant($supplierId, $variantId, $newPrice, $reason = 'Supplier price update') {
         try {
             $this->db->beginTransaction();
 
             $check = $this->db->prepare(
-                "SELECT pv.price, pv.stock_quantity, pv.product_id
+                "SELECT pv.price, pv.product_id
                  FROM product_variants pv
                  INNER JOIN products p ON p.id = pv.product_id
                  WHERE pv.id = :variant_id AND p.supplier_id = :supplier_id
@@ -43,18 +43,15 @@ class SupplierPricing {
             }
 
             $oldPrice = (float)$old['price'];
-            $oldStock = (int)$old['stock_quantity'];
             $newPrice = round((float)$newPrice, 2);
-            $newStock = (int)$newStock;
 
             $update = $this->db->prepare(
                 "UPDATE product_variants
-                 SET price = :price, stock_quantity = :stock
+                 SET price = :price
                  WHERE id = :variant_id"
             );
             $update->execute([
                 ':price' => $newPrice,
-                ':stock' => $newStock,
                 ':variant_id' => (int)$variantId
             ]);
 
@@ -70,19 +67,6 @@ class SupplierPricing {
                     ':old_price' => $oldPrice,
                     ':new_price' => $newPrice,
                     ':reason' => substr(trim($reason), 0, 255)
-                ]);
-            }
-
-            $delta = $newStock - $oldStock;
-            if ($delta !== 0) {
-                $inventory = $this->db->prepare(
-                    "INSERT INTO inventory_logs (variant_id, change_amount, reason)
-                     VALUES (:variant_id, :change_amount, :reason)"
-                );
-                $inventory->execute([
-                    ':variant_id' => (int)$variantId,
-                    ':change_amount' => $delta,
-                    ':reason' => substr(trim($reason) ?: 'Supplier stock adjustment', 0, 255)
                 ]);
             }
 

@@ -7,7 +7,6 @@ $products = $data['products'] ?? [];
 
 // Calculate statistics using database records.
 $productIds = [];
-$totalStock = 0;
 $activeCount = 0;
 
 foreach ($products as $product) {
@@ -17,8 +16,6 @@ foreach ($products as $product) {
     if ($id !== null) {
         $productIds[$id] = true;
     }
-
-    $totalStock += (int)($product['stock_quantity'] ?? 0);
 
     if (($product['status'] ?? '') === 'Active' && $id !== null) {
         $activeCount = $activeCount + 1;
@@ -32,26 +29,17 @@ $totalProducts = count($productIds);
 
 <h1 class="page-title">Supplier Dashboard</h1>
 <p class="subtitle">
-    Welcome! Manage your products and inventory here.
+    Welcome! Showcase your products and promotions here.
 </p>
 
 <!-- Product Statistics -->
-<div class="grid3">
+<div class="grid3 overview-stats">
 
     <div class="card stat">
         <div>
             <div class="stat-label">Total Products</div>
             <div class="stat-value">
                 <?php echo $totalProducts; ?>
-            </div>
-        </div>
-    </div>
-
-    <div class="card stat">
-        <div>
-            <div class="stat-label">Total Stock</div>
-            <div class="stat-value">
-                <?php echo $totalStock; ?>
             </div>
         </div>
     </div>

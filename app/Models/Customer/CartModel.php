@@ -1,4 +1,7 @@
 <?php
+require_once APPROOT . '/Models/Shared/PromotionPricingService.php';
+require_once APPROOT . '/Models/Customer/ExpenseModel.php';
+
 /**
  * CartModel
  * Manages Module 3: Smart Purchase & Live Cart.
@@ -26,6 +29,13 @@ class CartModel {
         return (new RecommendationModel())->getCartBrandAlternatives($product_id);
     }
 
+    private function canAddProduct(int $product): bool {
+        $stmt = $this->db->prepare('SELECT * FROM view_catalog_products WHERE id = ?');
+        $stmt->execute([$product]);
+        $rows = (new PromotionPricingService($this->db))->priceRows($stmt->fetchAll(PDO::FETCH_ASSOC));
+        return !empty($rows[0]['available']);
+    }
+
     /**
      * Add a product to the user's cart.
      * Uses ON DUPLICATE KEY UPDATE so adding an existing product increments quantity.
@@ -44,12 +54,7 @@ class CartModel {
             return false;
         }
 
-        // Verify product exists to prevent foreign key errors
-        $checkStmt = $this->db->prepare("SELECT id FROM products WHERE id = ?");
-        $checkStmt->execute([$product_id]);
-        if (!$checkStmt->fetchColumn()) {
-            return false;
-        }
+        if (!$this->canAddProduct($product_id)) return false;
 
         $query = "
             INSERT INTO cart_items (user_id, product_id, quantity, added_at)
@@ -73,10 +78,11 @@ class CartModel {
      * @param int $cart_id
      * @return bool
      */
-    public function removeItem($cart_id) {
-        $query = "DELETE FROM cart_items WHERE id = :cart_id";
+    public function removeItem($cart_id, $user_id) {
+        $query = "DELETE FROM cart_items WHERE id = :cart_id AND user_id = :user_id";
         $stmt = $this->db->prepare($query);
         $stmt->bindParam(':cart_id', $cart_id, PDO::PARAM_INT);
+        $stmt->bindValue(':user_id', (int)$user_id, PDO::PARAM_INT);
         return $stmt->execute();
     }
 
@@ -88,18 +94,19 @@ class CartModel {
      * @param int $qty
      * @return bool
      */
-    public function updateQuantity($cart_id, $qty) {
+    public function updateQuantity($cart_id, $qty, $user_id) {
         $cart_id = (int)$cart_id;
         $qty = (int)$qty;
 
         if ($qty <= 0) {
-            return $this->removeItem($cart_id);
+            return $this->removeItem($cart_id, $user_id);
         }
 
-        $query = "UPDATE cart_items SET quantity = :quantity WHERE id = :cart_id";
+        $query = "UPDATE cart_items SET quantity = :quantity WHERE id = :cart_id AND user_id = :user_id";
         $stmt = $this->db->prepare($query);
         $stmt->bindParam(':quantity', $qty, PDO::PARAM_INT);
         $stmt->bindParam(':cart_id', $cart_id, PDO::PARAM_INT);
+        $stmt->bindValue(':user_id', (int)$user_id, PDO::PARAM_INT);
 
         return $stmt->execute();
     }
@@ -137,16 +144,10 @@ class CartModel {
             return true;
         }
 
-        // 2. Verify new product exists
-        $stmtProd = $this->db->prepare("SELECT id FROM products WHERE id = ?");
-        $stmtProd->execute([$new_product_id]);
-        if (!$stmtProd->fetchColumn()) {
-            return false;
-        }
-
         $currentQty = (int)$currentItem['quantity'];
+        if (!$this->canAddProduct($new_product_id)) return false;
 
-        // 3. Check if new product is already present in user's cart
+        // Check if new product is already present in user's cart
         $stmtExisting = $this->db->prepare("SELECT id, quantity FROM cart_items WHERE user_id = ? AND product_id = ? AND id != ?");
         $stmtExisting->execute([$user_id, $new_product_id, $cart_item_id]);
         $existing = $stmtExisting->fetch(PDO::FETCH_ASSOC);
@@ -179,110 +180,58 @@ class CartModel {
         return $stmt->execute();
     }
 
-    /**
-     * Calculate the total live cart value directly by joining cart_items with the products table.
-     * Real-time calculation reflecting current product catalog prices.
-     *
-     * @param int $user_id
-     * @return float Total cart value
-     */
     public function getTotalCartValue($user_id) {
-        $user_id = (int)$user_id;
-        if ($user_id <= 0) {
-            return 0.00;
-        }
-
-        $query = "
-            SELECT COALESCE(SUM(
-                CASE 
-                    WHEN p.price IS NOT NULL AND p.price > 0 THEN (p.price * c.quantity)
-                    ELSE 0.00
-                END
-            ), 0.00) AS total_value
-            FROM cart_items c
-            JOIN products p ON c.product_id = p.id
-            WHERE c.user_id = :user_id
-        ";
-
-        $stmt = $this->db->prepare($query);
-        $stmt->bindParam(':user_id', $user_id, PDO::PARAM_INT);
-        $stmt->execute();
-
-        $total = (float)$stmt->fetchColumn();
-        return round($total, 2);
+        return $this->getUserCartDetails($user_id)['subtotal'];
     }
 
-    /**
-     * Fetch complete user cart details with product metadata and line-item subtotals.
-     * Joins cart_items with products table.
-     *
-     * @param int $user_id
-     * @return array Contains 'items', 'subtotal', and 'total_items'
-     */
-    public function getUserCartDetails($user_id) {
-        $user_id = (int)$user_id;
-        if ($user_id <= 0) {
-            return [
-                'items'       => [],
-                'subtotal'    => 0.00,
-                'total_items' => 0
-            ];
+    public function getUserCartDetails($user_id, bool $lock = false) {
+        $stmt = $this->db->prepare("SELECT c.id AS cart_id, c.product_id, c.quantity, c.user_id,
+                c.added_at, p.*, p.name AS product_name
+            FROM cart_items c JOIN view_catalog_products p ON p.id = c.product_id
+            WHERE c.user_id = ? ORDER BY c.id DESC" . ($lock ? ' FOR UPDATE' : ''));
+        $stmt->execute([(int)$user_id]);
+        $items = (new PromotionPricingService($this->db))->priceRows($stmt->fetchAll(PDO::FETCH_ASSOC), $lock);
+        $snapshot = [];
+        $available = true;
+        foreach ($items as &$item) {
+            $item['id'] = $item['cart_id'];
+            $available = $available && $item['available'];
+            $snapshot[] = [$item['cart_id'], $item['product_id'], $item['variant_id'], $item['quantity'],
+                $item['original_price'], $item['promotion_id'], $item['discount_total'], $item['item_subtotal']];
         }
-
-        $query = "
-            SELECT 
-                c.id AS cart_id,
-                c.id,
-                c.user_id,
-                c.product_id,
-                c.quantity,
-                c.added_at,
-                p.sku,
-                p.name AS product_name,
-                p.name,
-                COALESCE(p.brand, 'BudgetPilot Brand') AS brand,
-                COALESCE(p.brand, 'BudgetPilot Brand') AS brand_name,
-                COALESCE(p.category, 'Groceries') AS category,
-                COALESCE(p.size, '1 unit') AS size,
-                COALESCE(p.size, '1 unit') AS variant_name,
-                COALESCE(p.price, 0.00) AS price,
-                COALESCE(p.unit_price, p.price, 0.00) AS unit_price,
-                p.status
-            FROM cart_items c
-            JOIN products p ON c.product_id = p.id
-            WHERE c.user_id = :user_id
-            ORDER BY c.added_at DESC
-        ";
-
-        $stmt = $this->db->prepare($query);
-        $stmt->bindParam(':user_id', $user_id, PDO::PARAM_INT);
-        $stmt->execute();
-
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $subtotal = 0.00;
-        $items = [];
-
-        foreach ($rows as $row) {
-            $price = (float)$row['price'];
-            $unitPrice = (float)$row['unit_price'];
-            $quantity = (int)$row['quantity'];
-            $itemSubtotal = round($price * $quantity, 2);
-
-            $row['price'] = $price;
-            $row['unit_price'] = $unitPrice;
-            $row['quantity'] = $quantity;
-            $row['item_subtotal'] = $itemSubtotal;
-
-            $subtotal += $itemSubtotal;
-            $items[] = $row;
-        }
-
+        unset($item);
         return [
-            'items'       => $items,
-            'subtotal'    => round($subtotal, 2),
-            'total_items' => count($items)
+            'items' => $items, 'total_items' => count($items), 'available' => $available,
+            'subtotal' => round(array_sum(array_column($items, 'item_subtotal')), 2),
+            'original' => round(array_sum(array_column($items, 'original_total')), 2),
+            'discount' => round(array_sum(array_column($items, 'discount_total')), 2),
+            'revision' => hash('sha256', json_encode($snapshot, JSON_THROW_ON_ERROR))
         ];
     }
+
+    // Reprice while holding the user's cart rows. A stale review never writes
+    // an expense or clears the cart, even when the browser submits an old tab.
+    public function checkout(int $user, int $household, string $reviewed): float {
+        $this->db->beginTransaction();
+        try {
+            $owner = $this->db->prepare("SELECT id FROM users WHERE id = ? AND household_id = ?
+                AND role = 'customer' FOR UPDATE");
+            $owner->execute([$user, $household]);
+            if (!$owner->fetchColumn()) throw new DomainException('Refresh your household before checkout.');
+
+            $cart = $this->getUserCartDetails($user, true);
+            if (!$cart['items']) throw new DomainException('Your cart is empty.');
+            if (!$cart['available']) throw new DomainException('A product is unavailable. Review your cart.');
+            if (!hash_equals($cart['revision'], $reviewed)) {
+                throw new DomainException('Your cart, prices or promotions changed. Review the updated total and confirm checkout again.');
+            }
+            (new ExpenseModel($this->db))->recordGroceryCheckout($user, $household, $cart);
+            $this->clearCart($user);
+            $this->db->commit();
+            return $cart['subtotal'];
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+    }
 }
-?>

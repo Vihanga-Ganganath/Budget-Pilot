@@ -44,6 +44,9 @@ main {
   grid-template-columns: repeat(3, 1fr);
   gap: 22px;
 }
+.overview-stats {
+  grid-template-columns: repeat(2, 1fr);
+}
 .grid2 {
   display: grid;
   grid-template-columns: 2fr 1fr;

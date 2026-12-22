@@ -115,6 +115,23 @@ class BudgetService {
                 'is_paid'         => !empty($b['is_paid']),
                 'is_custom'       => !empty($b['custom_name']),
             ];
+            if (strtolower(trim($name)) === 'loan') {
+                $key = array_key_last($rows);
+                $linked = !empty($b['loan_id']);
+                if ($linked) $b['duration_months'] = $b['loan_term'];
+                $rows[$key]['duration_months'] = $b['duration_months'];
+                $estimate = LoanSchedule::estimate($linked ? $b : []);
+                $paidOff = $linked && ($b['status'] === 'paid_off' || $estimate['remaining_balance'] === 0.0);
+                $due = $paidOff ? null : LoanSchedule::forBudget($b);
+                $rows[$key] += $estimate + [
+                    'loan_id' => (int)$b['loan_id'],
+                    'principal_amount' => $linked && ($b['principal_amount'] ?? 0) > 0 ? (float)$b['principal_amount'] : null,
+                    'base_limit' => LoanSchedule::budgetBase($b),
+                    'paid_off' => $paidOff,
+                    'days_overdue' => $paidOff ? 0 : LoanSchedule::overdueDays($b),
+                    'payable' => $due,
+                ];
+            }
             if (empty($b['custom_name'])) $coveredBase[$catId] = true;
         }
 

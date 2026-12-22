@@ -1,5 +1,6 @@
 <?php $pageCss = 'customer/budgets'; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
+$_SESSION['history_csrf'] ??= bin2hex(random_bytes(32));
 $isHead = !empty($data['is_head']);
 $ro     = $isHead ? '' : 'disabled'; // family members can only look
 $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
@@ -129,40 +130,54 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
                         $catLower       = strtolower(trim($fr['category_name']));
                         $isLoan         = ($catLower === 'loan');
                         $isPaid         = !empty($fr['is_paid']);
-                        $penaltyActive  = !$isPaid && $isLoan && !empty($fr['penalty_applied']);
-                        $isPastDue      = !$isPaid && !empty($fr['due_date']) && strtotime($fr['due_date']) < strtotime(date('Y-m-d'));
-
-                        $cardStateClass = '';
-                        $statusBadgeText = '';
-                        $statusDetailText = '';
-
-                        if ($isPaid) {
-                            $cardStateClass = 'is-paid';
-                            $statusBadgeText = '✓ Paid';
-                            $statusDetailText = !empty($fr['due_date'])
-                                ? 'Due ' . date('M j, Y', strtotime($fr['due_date']))
-                                : 'Settled this month';
-                        } elseif ($penaltyActive) {
-                            $cardStateClass = 'is-penalty-applied';
-                            $rateVal = (float)($fr['penalty_rate'] ?? 0);
-                            $statusBadgeText = $rateVal > 0
-                                ? 'Penalty Applied (+' . number_format($rateVal, 2) . '%)'
-                                : 'Penalty Applied';
-                            $statusDetailText = 'Total ' . formatMoney($fr['limit']);
-                        } elseif ($isPastDue) {
-                            $cardStateClass = 'is-past-due';
-                            $daysOver = max(1, (int)floor((strtotime(date('Y-m-d')) - strtotime($fr['due_date'])) / 86400));
-                            $statusBadgeText = 'Past Due';
-                            $statusDetailText = $daysOver . ($daysOver === 1 ? ' day' : ' days') . ' overdue';
-                        } elseif (!empty($fr['due_date'])) {
-                            $statusBadgeText = 'Upcoming';
-                            $statusDetailText = 'Due ' . date('M j, Y', strtotime($fr['due_date']));
-                        } elseif ((float)$fr['limit'] > 0) {
-                            $statusBadgeText = 'Scheduled';
-                            $statusDetailText = 'No due date';
+                        if ($isLoan) {
+                            $due = $fr['payable'] ?? null;
+                            $days = $fr['days_overdue'] ?? 0;
+                            $paidOff = !empty($fr['paid_off']);
+                            $settled = $paidOff || $isPaid;
+                            $dueDate = $fr['due_date'] ?: null;
+                            $cardStateClass = 'bp-loan-card';
+                            $statusDetailText = '';
+                            if ($settled) {
+                                $cardStateClass .= ' is-paid';
+                                $statusBadgeText = $paidOff ? 'Paid off' : 'Installment paid';
+                            } elseif ($days) {
+                                $cardStateClass .= ' is-past-due';
+                                $statusBadgeText = 'Past Due';
+                                $statusDetailText = $days . ($days === 1 ? ' day overdue' : ' days overdue');
+                            } elseif ($dueDate) {
+                                $statusBadgeText = $dueDate === LoanSchedule::today() ? 'Due today' : 'Upcoming';
+                            } else {
+                                $statusBadgeText = $fr['budget_id'] ? 'No due date' : 'Not configured';
+                            }
                         } else {
-                            $statusBadgeText = 'Not Configured';
-                            $statusDetailText = 'No due date';
+                            $isPastDue      = !$isPaid && !empty($fr['due_date']) && strtotime($fr['due_date']) < strtotime(date('Y-m-d'));
+
+                            $cardStateClass = '';
+                            $statusBadgeText = '';
+                            $statusDetailText = '';
+
+                            if ($isPaid) {
+                                $cardStateClass = 'is-paid';
+                                $statusBadgeText = '✓ Paid';
+                                $statusDetailText = !empty($fr['due_date'])
+                                    ? 'Due ' . date('M j, Y', strtotime($fr['due_date']))
+                                    : 'Settled this month';
+                            } elseif ($isPastDue) {
+                                $cardStateClass = 'is-past-due';
+                                $daysOver = max(1, (int)floor((strtotime(date('Y-m-d')) - strtotime($fr['due_date'])) / 86400));
+                                $statusBadgeText = 'Past Due';
+                                $statusDetailText = $daysOver . ($daysOver === 1 ? ' day' : ' days') . ' overdue';
+                            } elseif (!empty($fr['due_date'])) {
+                                $statusBadgeText = 'Upcoming';
+                                $statusDetailText = 'Due ' . date('M j, Y', strtotime($fr['due_date']));
+                            } elseif ((float)$fr['limit'] > 0) {
+                                $statusBadgeText = 'Scheduled';
+                                $statusDetailText = 'No due date';
+                            } else {
+                                $statusBadgeText = 'Not Configured';
+                                $statusDetailText = 'No due date';
+                            }
                         }
                     ?>
                     <div class="fixed-item-card <?php echo $cardStateClass; ?>" data-index="<?php echo $idx; ?>">
@@ -191,6 +206,35 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
 
                         <!-- 1. DISPLAY-ONLY MODE (Default) -->
                         <div class="fixed-display-mode">
+                            <?php if ($isLoan): ?>
+                                <div class="bp-loan-summary">
+                                    <dl>
+                                        <div><dt>Total Loan Amount</dt><dd><?= isset($fr['principal_amount']) ? formatMoney($fr['principal_amount']) : '—' ?></dd></div>
+                                        <div><dt>Monthly interest</dt><dd><?= isset($fr['monthly_rate']) ? rtrim(rtrim(number_format($fr['monthly_rate'], 4, '.', ''), '0'), '.') . '%' : '—' ?></dd></div>
+                                        <div><dt>Monthly Payable / EMI</dt><dd><?= isset($fr['emi']) ? formatMoney($fr['emi']) : '—' ?></dd></div>
+                                        <div><dt>Remaining Balance</dt><dd><?= isset($fr['remaining_balance']) ? formatMoney($fr['remaining_balance']) : '—' ?></dd></div>
+                                        <div><dt>Due Date</dt><dd><?= $dueDate ? date('M j, Y', strtotime($dueDate)) : '—' ?></dd></div>
+                                        <div><dt>Est. Payoff Date</dt><dd><?= !$paidOff && !empty($fr['payoff_date']) ? date('M j, Y', strtotime($fr['payoff_date'])) : '—' ?></dd></div>
+                                        <?php if (!empty($fr['duration_months'])): ?>
+                                            <div><dt>Loan Duration</dt><dd><?= (int)$fr['duration_months'] ?> months</dd></div>
+                                        <?php endif; ?>
+                                        <?php if (!$settled && $due && (empty($fr['loan_id']) || $due['base'] != $fr['emi'])): ?>
+                                            <div><dt><?= empty($fr['loan_id']) ? 'Budgeted installment' : 'Installment due' ?></dt><dd><?= formatMoney($due['base']) ?></dd></div>
+                                        <?php endif; ?>
+                                        <?php if (!$settled && $fr['budget_id']): ?>
+                                            <div><dt>Late fee</dt><dd><?= $due ? ($due['fee'] > 0 ? '+' : '') . formatMoney($due['fee']) : '—' ?></dd></div>
+                                        <?php endif; ?>
+                                    </dl>
+                                    <?php if (!$settled && $fr['budget_id']): ?>
+                                        <small>One-time late fee = <?= number_format($fr['penalty_rate'], 2) ?>% ×
+                                            <?= empty($fr['loan_id']) ? 'budgeted installment' : 'installment due' ?>, only after the due date.</small>
+                                    <?php endif; ?>
+                                    <div class="bp-loan-total">
+                                        <span>Total Payable Today</span>
+                                        <strong><?= $settled ? formatMoney(0) : ($due ? formatMoney($due['total']) : '—') ?></strong>
+                                    </div>
+                                </div>
+                            <?php else: ?>
                             <div class="bp-meta-row">
                                 <span class="bp-muted">Monthly Limit:</span>
                                 <strong class="bp-meta-limit"><?php echo formatMoney($fr['limit']); ?></strong>
@@ -200,15 +244,6 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
                                 <span><?php echo !empty($fr['due_date']) ? date('M j, Y', strtotime($fr['due_date'])) : '<em class="bp-not-set">Not set</em>'; ?></span>
                             </div>
 
-                            <?php if ($isLoan): ?>
-                                <div class="bp-meta-row">
-                                    <span class="bp-muted">Late Penalty Rate:</span>
-                                    <span><?php echo number_format((float)$fr['penalty_rate'], 2); ?>%</span>
-                                </div>
-                                <div class="bp-meta-row--last">
-                                    <span class="bp-muted">Loan Duration:</span>
-                                    <span><?php echo !empty($fr['duration_months']) ? (int)$fr['duration_months'] . ' months' : '<em class="bp-not-set">Not set</em>'; ?></span>
-                                </div>
                             <?php endif; ?>
                         </div>
 
@@ -218,17 +253,17 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
                             <input type="text" name="fixed[<?php echo $idx; ?>][custom_name]" placeholder="e.g. Son's Maths Class, Car Loan" value="<?php echo htmlspecialchars($fr['custom_name'] ?? ''); ?>" class="bp-input bp-input--full bp-input--left bp-input--mb8" <?php echo $ro; ?>>
 
                             <label class="bp-label bp-label--sm">Monthly Limit (<?= CURRENCY_CODE ?>)</label>
-                            <input type="number" name="fixed[<?php echo $idx; ?>][limit]" min="0" step="0.01" value="<?php echo $fr['limit']; ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
+                            <input type="number" name="fixed[<?php echo $idx; ?>][limit]" min="0" step="0.01" value="<?php echo $fr['base_limit'] ?? $fr['limit']; ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
 
                             <label class="bp-label bp-label--sm">Due Date</label>
                             <input type="date" name="fixed[<?php echo $idx; ?>][due_date]" value="<?php echo htmlspecialchars($fr['due_date'] ?? ''); ?>" class="bp-input bp-input--full bp-input--left bp-input--mb8" <?php echo $ro; ?>>
 
                             <?php if ($isLoan): ?>
-                                <label class="bp-label bp-label--sm">Late Penalty Rate (%)</label>
+                                <label class="bp-label bp-label--sm">One-time late fee per installment (%)</label>
                                 <input type="number" name="fixed[<?php echo $idx; ?>][penalty_rate]" min="0" max="100" step="0.01" value="<?php echo htmlspecialchars(isset($fr['penalty_rate']) ? $fr['penalty_rate'] : '0.00'); ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
 
                                 <label class="bp-label bp-label--sm">Loan Duration (Months)</label>
-                                <input type="number" name="fixed[<?php echo $idx; ?>][duration_months]" min="1" step="1" placeholder="e.g. 24" value="<?php echo htmlspecialchars($fr['duration_months'] ?? ''); ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
+                                <input type="number" name="fixed[<?php echo $idx; ?>][duration_months]" <?= !empty($fr['loan_id']) ? 'readonly' : '' ?> min="1" step="1" placeholder="e.g. 24" value="<?php echo htmlspecialchars($fr['duration_months'] ?? ''); ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
                             <?php endif; ?>
 
                             <div class="bp-edit-actions">
@@ -237,7 +272,16 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
                             </div>
                         </div>
 
-                        <!-- 3. Bottom Status Strip -->
+                        <?php
+                            $historyUrl = $isLoan
+                                ? (!empty($fr['loan_id']) ? URLROOT . '/customer/loans/' . (int)$fr['loan_id'] . '/history' : '')
+                                : URLROOT . '/budget/history/' . (int)$fr['category_id'] . '/' . (int)$fr['budget_id'];
+                            $cardName = $fr['custom_name'] ?: $fr['category_name'];
+                        ?>
+                        <a class="bp-history-link" href="#fixed-history" aria-haspopup="dialog"
+                           aria-controls="fixed-history" aria-label="History for <?= htmlspecialchars($cardName) ?>"
+                           data-card-name="<?= htmlspecialchars($cardName) ?>" data-category="<?= htmlspecialchars($catLower) ?>"
+                           data-history-url="<?= htmlspecialchars($historyUrl) ?>">History</a>
                         <div class="bp-card-status">
                             <span class="bp-card-status__label"><?php echo htmlspecialchars($statusBadgeText); ?></span>
                             <span class="bp-card-status__detail"><?php echo htmlspecialchars($statusDetailText); ?></span>
@@ -327,8 +371,8 @@ $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
             <div id="modalLoanOnlyFields">
                 <p class="bp-loan-terms-title">Loan-Specific Terms</p>
 
-                <label class="bp-label bp-label--md">Late Penalty Rate (%)</label>
-                <input type="number" name="penalty_rate" id="modalPenaltyRate" min="0" max="100" step="0.01" placeholder="e.g. 5.00" value="0.00" class="bp-input bp-input--full bp-input--mb12">
+                <label class="bp-label bp-label--md">One-time late fee per installment (%)</label>
+                <input type="number" name="penalty_rate" id="modalPenaltyRate" min="0" max="100" step="0.01" placeholder="e.g. 0.05" value="0.00" class="bp-input bp-input--full bp-input--mb12">
 
                 <label class="bp-label bp-label--md">Loan Duration (Months)</label>
                 <input type="number" name="duration_months" id="modalDurationMonths" min="1" step="1" placeholder="e.g. 24" class="bp-input bp-input--full">
@@ -447,4 +491,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
+<?php require APPROOT . '/Views/customer/loan-dialog.php'; ?>
+<script src="<?= URLROOT ?>/public/js/customer/loans.js?v=<?= filemtime(APPROOT . '/../public/js/customer/loans.js') ?>"></script>
 <?php require APPROOT . '/Views/shared/footer.php'; ?>

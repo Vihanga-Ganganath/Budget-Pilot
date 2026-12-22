@@ -56,7 +56,6 @@ $totalProducts = count($productIds);
                     <th>CATEGORY</th>
                     <th>VARIANT</th>
                     <th>PRICE (<?= CURRENCY_CODE ?>)</th>
-                    <th>STOCK</th>
                     <th>STATUS</th>
                     <th>ACTIONS</th>
                 </tr>
@@ -119,11 +118,6 @@ $totalProducts = count($productIds);
                         <?= formatMoney((float)($product['price'] ?? 0)) ?>
                     </td>
 
-                    <!-- Stock -->
-                    <td>
-                        <?= (int)($product['stock_quantity'] ?? 0) ?>
-                    </td>
-
                     <!-- Status -->
                     <td>
                         <?= htmlspecialchars(
@@ -171,7 +165,7 @@ $totalProducts = count($productIds);
             <?php else: ?>
 
                 <tr>
-                    <td colspan="7"
+                    <td colspan="6"
                         style="text-align:center;padding:25px;">
                         No products found.
                         Click Add New Product to get started.

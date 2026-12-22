@@ -33,7 +33,7 @@ require APPROOT . '/Views/shared/header.php';
                 </div>
 
                 <!-- Variant Details -->
-                <div class="edit-product-row-3">
+                <div class="edit-product-row-2">
                     <div>
                         <label>Variant *</label>
                         <input
@@ -54,17 +54,6 @@ require APPROOT . '/Views/shared/header.php';
                             min="0"
                             required
                             value="<?= htmlspecialchars($product['price'] ?? '') ?>">
-                    </div>
-
-                    <div>
-                        <label>Stock Quantity *</label>
-                        <input
-                            class="input w-100"
-                            type="number"
-                            name="stock_quantity"
-                            min="0"
-                            required
-                            value="<?= htmlspecialchars($product['stock_quantity'] ?? '') ?>">
                     </div>
                 </div>
 

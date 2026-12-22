@@ -346,6 +346,13 @@ class CustomerController extends Controller {
     }
 
     // ===================== BUDGETS =====================
+    // Core dispatches /customer/loans/... to this action.
+    public function loans(...$segments) {
+        CustomerSession::requireCustomer();
+        require_once APPROOT . '/Controllers/BudgetController.php';
+        (new BudgetController())->loans(...$segments);
+    }
+
     public function budgets() {
         $this->requireCustomer();
         $householdId = $_SESSION['household_id'];
@@ -502,7 +509,9 @@ class CustomerController extends Controller {
     public function product_detail($id = 1) {
         $this->requireCustomer();
         $id = max(1, (int) $id);
-        $this->view('customer/product_detail', ['product' => $this->model('Product')->getCatalogProduct($id)]);
+        $product = $this->model('Product')->getCatalogProduct($id);
+        $alternatives = $product ? $this->model('RecommendationModel')->alternativesFor([$product]) : [];
+        $this->view('customer/product_detail', ['product' => $product, 'alternatives' => $alternatives[$id] ?? []]);
     }
 
     private function cartController(): CartController {

@@ -254,7 +254,7 @@
         </span>
         <h3 class="fcard__title">Same product, every brand</h3>
         <p class="fcard__text">
-          Each item lists the brands stocking it with the price per kg or litre worked out,
+          Each item lists the brands offering it with the price per kg or litre worked out,
           so the cheapest one is obvious.
         </p>
         <div class="compare" aria-hidden="true">

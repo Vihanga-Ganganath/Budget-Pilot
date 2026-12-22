@@ -49,7 +49,7 @@ $formatDate = function($value) {
                 <thead><tr><th>CAMPAIGN</th><th>DISCOUNT</th><th>VALIDITY</th><th>PRODUCTS</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
                 <tbody>
                 <?php if ($promotions): foreach ($promotions as $promo):
-                    $now = time(); $startTime = strtotime($promo['start_date']); $endTime = strtotime($promo['end_date']);
+                    $now = strtotime($promo['database_time']); $startTime = strtotime($promo['start_date']); $endTime = strtotime($promo['end_date']);
                     $isActive = (int)$promo['is_active'] === 1;
                     $status = !$isActive ? 'Paused' : ($now < $startTime ? 'Scheduled' : ($now > $endTime ? 'Expired' : 'Active'));
                     $discountText = $promo['discount_type'] === 'percentage'
@@ -59,9 +59,9 @@ $formatDate = function($value) {
                             : 'Buy ' . (int)$promo['buy_quantity'] . ' Get ' . (int)$promo['get_quantity']);
                 ?>
                     <tr>
-                        <td><strong><?= htmlspecialchars($promo['title']) ?></strong><?php if ($promo['promo_code']): ?><div class="small">Code: <?= htmlspecialchars($promo['promo_code']) ?></div><?php endif; ?></td>
+                        <td><strong><?= htmlspecialchars($promo['title']) ?></strong></td>
                         <td><?= htmlspecialchars($discountText) ?></td>
-                        <td><?= htmlspecialchars(date('Y-m-d', $startTime)) ?><br><span class="small">to <?= htmlspecialchars(date('Y-m-d', $endTime)) ?></span></td>
+                        <td><?= htmlspecialchars(date('Y-m-d H:i', $startTime)) ?><br><span class="small">to <?= htmlspecialchars(date('Y-m-d H:i', $endTime)) ?></span></td>
                         <td title="<?= htmlspecialchars($promo['product_names'] ?? '') ?>"><?= (int)$promo['product_count'] ?> product(s)</td>
                         <td><span class="pill <?= $status === 'Active' ? 'green' : ($status === 'Expired' ? 'red' : 'blue') ?>"><?= htmlspecialchars($status) ?></span></td>
                         <td>
@@ -93,7 +93,7 @@ $formatDate = function($value) {
 
     <section class="card">
         <h2 class="section-title"><?= $editing ? 'Edit Promotion' : 'Create Promotion' ?></h2>
-        <p class="section-sub">Choose the products, discount and date range for this campaign.</p>
+        <p class="section-sub">Offers apply automatically to selected products. The best eligible discount wins. For Buy X Get Y, customers add X + Y packs of the same product.</p>
         <form method="POST" action="<?= URLROOT ?>/supplier/promotions" style="margin-top:16px;">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
             <input type="hidden" name="action" value="<?= $editing ? 'update' : 'create' ?>">
@@ -105,9 +105,6 @@ $formatDate = function($value) {
             <label style="display:block;margin-top:12px;">Description
                 <textarea class="input" name="description" rows="3" style="width:100%;"><?= htmlspecialchars((string)$pick('description')) ?></textarea>
             </label>
-            <label style="display:block;margin-top:12px;">Promo code (optional)
-                <input class="input" type="text" name="promo_code" maxlength="50" value="<?= htmlspecialchars((string)$pick('promo_code')) ?>" placeholder="e.g. FRESH10">
-            </label>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
                 <label>Discount type
                     <select class="input" name="discount_type" id="discountType" style="width:100%;">
@@ -116,7 +113,7 @@ $formatDate = function($value) {
                         <option value="buy_x_get_y" <?= $pick('discount_type') === 'buy_x_get_y' ? 'selected' : '' ?>>Buy X Get Y</option>
                     </select>
                 </label>
-                <label>Discount value
+                <label>Discount per pack (leave blank for Buy X Get Y)
                     <input class="input" type="number" name="discount_value" min="0.01" step="0.01" value="<?= htmlspecialchars((string)$pick('discount_value')) ?>">
                 </label>
             </div>
@@ -148,7 +145,7 @@ $formatDate = function($value) {
                 <?php endif; ?>
             </fieldset>
             <label style="display:flex;gap:8px;align-items:center;margin:14px 0;">
-                <input type="checkbox" name="is_active" value="1" <?= !$editing || (int)$pick('is_active',1) === 1 ? 'checked' : '' ?>> Campaign active
+                <input type="checkbox" name="is_active" value="1" <?= (int)$pick('is_active',1) === 1 ? 'checked' : '' ?>> Campaign active
             </label>
             <button class="btn primary" type="submit" <?= !$products ? 'disabled' : '' ?>><?= $editing ? 'Save Promotion' : 'Create Promotion' ?></button>
             <?php if ($editing): ?><a class="btn" href="<?= URLROOT ?>/supplier/promotions">Cancel Edit</a><?php endif; ?>

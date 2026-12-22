@@ -17,7 +17,7 @@ class SupplierPromotions {
     }
 
     public function getSupplierPromotions($supplierId) {
-        $sql = "SELECT pr.*,
+        $sql = "SELECT pr.*, NOW() AS database_time,
                        COUNT(DISTINCT pp.product_id) AS product_count,
                        GROUP_CONCAT(DISTINCT p.name ORDER BY p.name SEPARATOR ', ') AS product_names
                 FROM promotions pr
@@ -97,17 +97,16 @@ class SupplierPromotions {
             $this->db->beginTransaction();
             $stmt = $this->db->prepare(
                 "INSERT INTO promotions
-                 (supplier_id, title, description, promo_code, discount_type,
+                 (supplier_id, title, description, discount_type,
                   discount_value, buy_quantity, get_quantity, start_date, end_date, is_active)
                  VALUES
-                 (:supplier_id, :title, :description, :promo_code, :discount_type,
+                 (:supplier_id, :title, :description, :discount_type,
                   :discount_value, :buy_quantity, :get_quantity, :start_date, :end_date, :is_active)"
             );
             $stmt->execute([
                 ':supplier_id' => (int)$supplierId,
                 ':title' => $data['title'],
                 ':description' => $data['description'] ?: null,
-                ':promo_code' => $data['promo_code'] ?: null,
                 ':discount_type' => $data['discount_type'],
                 ':discount_value' => $data['discount_value'],
                 ':buy_quantity' => (int)$data['buy_quantity'],
@@ -134,7 +133,7 @@ class SupplierPromotions {
             $this->db->beginTransaction();
             $stmt = $this->db->prepare(
                 "UPDATE promotions SET title = :title, description = :description,
-                    promo_code = :promo_code, discount_type = :discount_type,
+                    discount_type = :discount_type,
                     discount_value = :discount_value, buy_quantity = :buy_quantity,
                     get_quantity = :get_quantity, start_date = :start_date,
                     end_date = :end_date, is_active = :is_active
@@ -143,7 +142,6 @@ class SupplierPromotions {
             $stmt->execute([
                 ':title' => $data['title'],
                 ':description' => $data['description'] ?: null,
-                ':promo_code' => $data['promo_code'] ?: null,
                 ':discount_type' => $data['discount_type'],
                 ':discount_value' => $data['discount_value'],
                 ':buy_quantity' => (int)$data['buy_quantity'],

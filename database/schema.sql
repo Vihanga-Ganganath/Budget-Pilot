@@ -1,4 +1,6 @@
--- Budget Pilot | First-run MariaDB schema for local XAMPP development
+-- Budget Pilot | Standalone fresh installation (MariaDB/MySQL).
+-- Import this file alone. Re-running it refreshes views and missing lookups only.
+-- Existing installations with older table layouts need their own upgrade path.
 -- Optional local test data is provided separately in seed_test_data.sql.
 -- Tables are in dependency order, so foreign key enforcement stays enabled.
 SET NAMES utf8mb4;
@@ -10,7 +12,7 @@ CREATE DATABASE IF NOT EXISTS budget_pilot_db
 
 USE budget_pilot_db;
 
--- 1. Households
+-- Households
 CREATE TABLE IF NOT EXISTS households (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
@@ -18,7 +20,7 @@ CREATE TABLE IF NOT EXISTS households (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- 2. Product Categories
+-- Product Categories
 CREATE TABLE IF NOT EXISTS product_categories (
     id INT AUTO_INCREMENT PRIMARY KEY,
     parent_id INT NULL,
@@ -28,7 +30,7 @@ CREATE TABLE IF NOT EXISTS product_categories (
     FOREIGN KEY (parent_id) REFERENCES product_categories(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 3. Users
+-- Users
 CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT,
@@ -51,7 +53,7 @@ CREATE TABLE IF NOT EXISTS users (
     UNIQUE KEY unique_email_per_role (email, role)
 ) ENGINE=InnoDB;
 
--- 4. Transaction Categories
+-- Transaction Categories
 CREATE TABLE IF NOT EXISTS transaction_categories (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT NULL,
@@ -63,13 +65,13 @@ CREATE TABLE IF NOT EXISTS transaction_categories (
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 5. Loans
+-- Loans
 CREATE TABLE IF NOT EXISTS loans (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT NOT NULL,
     loan_name VARCHAR(150) NOT NULL,
     principal_amount DECIMAL(12, 2) NOT NULL,
-    interest_rate DECIMAL(5, 2) NOT NULL,
+    interest_rate DECIMAL(5, 2) NOT NULL COMMENT 'Annual percentage; monthly input multiplied by 12',
     duration_months INT NOT NULL,
     remaining_balance DECIMAL(12, 2) NOT NULL,
     start_date DATE NOT NULL,
@@ -78,7 +80,24 @@ CREATE TABLE IF NOT EXISTS loans (
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 6. Products
+-- Loan payments belong to the loan across monthly budget periods.
+CREATE TABLE IF NOT EXISTS loan_payments (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    loan_id INT NOT NULL,
+    user_id INT NOT NULL,
+    amount_paid DECIMAL(12, 2) NOT NULL,
+    principal_portion DECIMAL(12, 2) NOT NULL,
+    interest_portion DECIMAL(12, 2) NOT NULL,
+    penalty_paid DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    paid_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    note VARCHAR(255) NULL,
+    INDEX idx_loan_payments (loan_id, id),
+    INDEX idx_loan_payment_user (user_id),
+    CONSTRAINT fk_payment_loan FOREIGN KEY (loan_id) REFERENCES loans(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_payment_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- Products
 CREATE TABLE IF NOT EXISTS products (
     id INT AUTO_INCREMENT PRIMARY KEY,
     supplier_id INT NOT NULL,
@@ -103,7 +122,7 @@ CREATE TABLE IF NOT EXISTS products (
     FOREIGN KEY (category_id) REFERENCES product_categories(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- 7. User Profiles
+-- User Profiles
 CREATE TABLE IF NOT EXISTS user_profiles (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNIQUE NOT NULL,
@@ -117,7 +136,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 8. Brands & Companies
+-- Brands & Companies
 CREATE TABLE IF NOT EXISTS brands_companies (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNIQUE NOT NULL,
@@ -128,7 +147,7 @@ CREATE TABLE IF NOT EXISTS brands_companies (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 9. Login History
+-- Login History
 CREATE TABLE IF NOT EXISTS login_history (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -139,7 +158,7 @@ CREATE TABLE IF NOT EXISTS login_history (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 10. Password Resets
+-- Password Resets
 CREATE TABLE IF NOT EXISTS password_resets (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -152,7 +171,7 @@ CREATE TABLE IF NOT EXISTS password_resets (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 11. User Preferences
+-- User Preferences
 CREATE TABLE IF NOT EXISTS user_preferences (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -161,7 +180,7 @@ CREATE TABLE IF NOT EXISTS user_preferences (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 12. Notification Preferences
+-- Notification Preferences
 CREATE TABLE IF NOT EXISTS notification_preferences (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNIQUE NOT NULL,
@@ -171,7 +190,7 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 13. Budgets
+-- Budgets
 CREATE TABLE IF NOT EXISTS budgets (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT NULL,
@@ -185,17 +204,21 @@ CREATE TABLE IF NOT EXISTS budgets (
     penalty_rate DECIMAL(5, 2) DEFAULT 0.00,
     duration_months INT NULL DEFAULT NULL,
     penalty_applied TINYINT(1) DEFAULT 0,
+    penalty_amount DECIMAL(10, 2) NULL,
+    loan_id INT NULL,
     is_paid TINYINT(1) DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_household (household_id),
     INDEX idx_user (user_id),
     INDEX idx_household_category_month (household_id, category_id, budget_month),
+    UNIQUE KEY uq_budget_loan_month (loan_id, budget_month),
+    CONSTRAINT fk_budget_loan FOREIGN KEY (loan_id) REFERENCES loans(id),
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE,
     FOREIGN KEY (category_id) REFERENCES transaction_categories(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 14. Savings Goals
+-- Savings Goals
 CREATE TABLE IF NOT EXISTS savings_goals (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT NOT NULL,
@@ -208,7 +231,7 @@ CREATE TABLE IF NOT EXISTS savings_goals (
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 15. Transactions
+-- Transactions
 CREATE TABLE IF NOT EXISTS transactions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT NOT NULL,
@@ -231,7 +254,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     FOREIGN KEY (loan_id) REFERENCES loans(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 16. Shopping Lists
+-- Shopping Lists
 CREATE TABLE IF NOT EXISTS shopping_lists (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT NOT NULL,
@@ -245,13 +268,13 @@ CREATE TABLE IF NOT EXISTS shopping_lists (
     FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 17. Promotions
+-- Promotions
 CREATE TABLE IF NOT EXISTS promotions (
     id INT AUTO_INCREMENT PRIMARY KEY,
     supplier_id INT NOT NULL,
     title VARCHAR(150) NOT NULL,
     description TEXT,
-    promo_code VARCHAR(50) UNIQUE,
+    promo_code VARCHAR(50) NULL DEFAULT NULL UNIQUE COMMENT 'Optional identifier; offers apply automatically',
     discount_type ENUM('percentage', 'fixed_amount', 'buy_x_get_y') NOT NULL,
     discount_value DECIMAL(10, 2),
     buy_quantity INT DEFAULT 0,
@@ -263,7 +286,7 @@ CREATE TABLE IF NOT EXISTS promotions (
     FOREIGN KEY (supplier_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 18. Notifications
+-- Notifications
 CREATE TABLE IF NOT EXISTS notifications (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -275,7 +298,7 @@ CREATE TABLE IF NOT EXISTS notifications (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 19. Error Logs
+-- Error Logs
 CREATE TABLE IF NOT EXISTS error_logs (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NULL,
@@ -286,7 +309,7 @@ CREATE TABLE IF NOT EXISTS error_logs (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 20. Search Analytics
+-- Search Analytics
 CREATE TABLE IF NOT EXISTS search_analytics (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NULL,
@@ -296,20 +319,19 @@ CREATE TABLE IF NOT EXISTS search_analytics (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 21. Product Variants
+-- Product Variants
 CREATE TABLE IF NOT EXISTS product_variants (
     id INT AUTO_INCREMENT PRIMARY KEY,
     product_id INT NOT NULL,
     variant_name VARCHAR(100) NOT NULL,
     sku VARCHAR(100) UNIQUE NOT NULL,
     price DECIMAL(10, 2) NOT NULL,
-    stock_quantity INT DEFAULT 0,
     is_hidden BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 22. Product Tags
+-- Product Tags
 CREATE TABLE IF NOT EXISTS product_tags (
     id INT AUTO_INCREMENT PRIMARY KEY,
     product_id INT NOT NULL,
@@ -317,7 +339,7 @@ CREATE TABLE IF NOT EXISTS product_tags (
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 23. Product Alternatives
+-- Product Alternatives
 CREATE TABLE IF NOT EXISTS product_alternatives (
     id INT AUTO_INCREMENT PRIMARY KEY,
     product_id INT NOT NULL,
@@ -327,7 +349,7 @@ CREATE TABLE IF NOT EXISTS product_alternatives (
     FOREIGN KEY (alternative_product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 24. Shopping List Items
+-- Shopping List Items
 CREATE TABLE IF NOT EXISTS shopping_list_items (
     id INT AUTO_INCREMENT PRIMARY KEY,
     shopping_list_id INT NOT NULL,
@@ -341,7 +363,7 @@ CREATE TABLE IF NOT EXISTS shopping_list_items (
     UNIQUE KEY unique_product_per_list (shopping_list_id, product_id)
 ) ENGINE=InnoDB;
 
--- 25. Product Reviews
+-- Product Reviews
 CREATE TABLE IF NOT EXISTS product_reviews (
     id INT AUTO_INCREMENT PRIMARY KEY,
     product_id INT NOT NULL,
@@ -354,7 +376,7 @@ CREATE TABLE IF NOT EXISTS product_reviews (
     UNIQUE KEY unique_user_review (product_id, user_id)
 ) ENGINE=InnoDB;
 
--- 26. User Favorites
+-- User Favorites
 CREATE TABLE IF NOT EXISTS user_favorites (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -365,7 +387,7 @@ CREATE TABLE IF NOT EXISTS user_favorites (
     UNIQUE KEY unique_favorite (user_id, product_id)
 ) ENGINE=InnoDB;
 
--- 27. Product Analytics Log
+-- Product Analytics Log
 CREATE TABLE IF NOT EXISTS product_analytics_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     product_id INT NOT NULL,
@@ -375,7 +397,7 @@ CREATE TABLE IF NOT EXISTS product_analytics_log (
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 28. Page Views Log
+-- Page Views Log
 CREATE TABLE IF NOT EXISTS page_views_log (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NULL,
@@ -386,7 +408,7 @@ CREATE TABLE IF NOT EXISTS page_views_log (
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 29. Promotion Products
+-- Promotion Products
 CREATE TABLE IF NOT EXISTS promotion_products (
     id INT AUTO_INCREMENT PRIMARY KEY,
     promotion_id INT NOT NULL,
@@ -396,7 +418,7 @@ CREATE TABLE IF NOT EXISTS promotion_products (
     UNIQUE KEY unique_promo_product (promotion_id, product_id)
 ) ENGINE=InnoDB;
 
--- 30. Product Images
+-- Product Images
 CREATE TABLE IF NOT EXISTS product_images (
     id INT AUTO_INCREMENT PRIMARY KEY,
     variant_id INT NOT NULL,
@@ -405,17 +427,7 @@ CREATE TABLE IF NOT EXISTS product_images (
     FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 31. Inventory Logs
-CREATE TABLE IF NOT EXISTS inventory_logs (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    variant_id INT NOT NULL,
-    change_amount INT NOT NULL,
-    reason VARCHAR(255),
-    logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
--- 32. Notices
+-- Notices
 CREATE TABLE IF NOT EXISTS notices (
     id INT AUTO_INCREMENT PRIMARY KEY,
     title VARCHAR(150) NOT NULL,
@@ -429,7 +441,7 @@ CREATE TABLE IF NOT EXISTS notices (
     CONSTRAINT fk_notices_admin FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 33. Security Tables
+-- Security Tables
 CREATE TABLE IF NOT EXISTS security_login_attempts (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(150) NOT NULL,
@@ -461,7 +473,7 @@ CREATE TABLE IF NOT EXISTS security_sessions (
     INDEX idx_active (last_seen, revoked)
 ) ENGINE=InnoDB;
 
--- 34. Cart Items (Live Cart)
+-- Cart Items (Live Cart)
 CREATE TABLE IF NOT EXISTS cart_items (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -473,7 +485,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
     UNIQUE KEY unique_user_product_cart (user_id, product_id)
 ) ENGINE=InnoDB;
 
--- 35. Incomes (Monthly Tracking)
+-- Incomes (Monthly Tracking)
 CREATE TABLE IF NOT EXISTS incomes (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -488,7 +500,7 @@ CREATE TABLE IF NOT EXISTS incomes (
     CONSTRAINT fk_incomes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
--- 36. Expenses
+-- Expenses
 CREATE TABLE IF NOT EXISTS expenses (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT DEFAULT NULL,
@@ -505,13 +517,13 @@ CREATE TABLE IF NOT EXISTS expenses (
     INDEX idx_category (category)
 ) ENGINE=InnoDB;
 
--- 37. Supplier price history
+-- Supplier price history
 CREATE TABLE IF NOT EXISTS supplier_price_history (
     id INT AUTO_INCREMENT PRIMARY KEY,
     supplier_id INT NOT NULL,
     variant_id INT NOT NULL,
-    old_price DECIMAL(10,2) NOT NULL,
-    new_price DECIMAL(10,2) NOT NULL,
+    old_price DECIMAL(10, 2) NOT NULL,
+    new_price DECIMAL(10, 2) NOT NULL,
     change_reason VARCHAR(255) NULL,
     changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_supplier_price_history_supplier_date (supplier_id, changed_at),
@@ -522,7 +534,7 @@ CREATE TABLE IF NOT EXISTS supplier_price_history (
         FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- 38. Supplier documents
+-- Supplier documents
 CREATE TABLE IF NOT EXISTS supplier_documents (
     id INT AUTO_INCREMENT PRIMARY KEY,
     supplier_id INT NOT NULL,
@@ -604,7 +616,7 @@ SELECT DISTINCT p.id, p.supplier_id, p.category_id, p.name, p.brand, p.category,
        p.product_group, p.size, p.unit_price, p.description, p.ingredients,
        p.nutritional_value, p.document_url, p.status, p.admin_verification,
        p.created_at, p.updated_at, pc.name AS category_name,
-       pv.id AS variant_id, pv.variant_name, pv.sku, pv.price, pv.stock_quantity,
+       pv.id AS variant_id, pv.variant_name, pv.sku, pv.price,
        pi.id AS image_id, pi.image_url
 FROM products p
 LEFT JOIN product_categories pc ON pc.id = p.category_id
@@ -641,7 +653,7 @@ JOIN users u ON u.id = t.user_id;
 CREATE OR REPLACE VIEW view_budget_category_details AS
 SELECT DISTINCT b.id, b.household_id, b.user_id, b.category_id, b.category,
        b.custom_name, b.amount, b.budget_month, b.due_date, b.penalty_rate,
-       b.duration_months, b.penalty_applied, b.is_paid, b.created_at, b.updated_at,
+       b.duration_months, b.penalty_applied, b.penalty_amount, b.loan_id, b.is_paid, b.created_at, b.updated_at,
        COALESCE(tc.name, b.category) AS category_name, tc.suggested_percent
 FROM budgets b
 LEFT JOIN transaction_categories tc ON tc.id = b.category_id;

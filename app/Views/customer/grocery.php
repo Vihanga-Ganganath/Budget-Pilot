@@ -1,3 +1,4 @@
+<?php $_SESSION['cart_csrf'] ??= bin2hex(random_bytes(32)); ?>
 <?php $pageCss = 'customer/grocery'; require APPROOT . '/Views/shared/header.php'; ?>
 <main class="main-content">
 <header class="content-header">
@@ -18,21 +19,11 @@
 
 <?php
     $products = $data['products'] ?? [];
-    $defaultItems = [
-        ['id' => 1, 'brand' => 'GreenHarvest', 'category' => 'Fresh Produce', 'name' => 'Organic Bananas', 'price' => '2.99', 'unit' => 'bunch'],
-        ['id' => 2, 'brand' => 'DairyPure', 'category' => 'Dairy', 'name' => 'Whole Milk (1 Gallon)', 'price' => '3.49', 'unit' => 'gal'],
-        ['id' => 3, 'brand' => 'Crunchies', 'category' => 'Pantry', 'name' => 'Oat Cereal', 'price' => '4.15', 'unit' => 'box'],
-        ['id' => 4, 'brand' => 'GoldenHarvest', 'category' => 'Bakery', 'name' => 'Whole Wheat Bread', 'price' => '3.00', 'unit' => 'loaf']
-    ];
-
-    $hasProducts = !empty($products);
-    $sourceItems = $hasProducts ? $products : $defaultItems;
-
     $categoryOptions = [];
     $brandOptions = [];
-    foreach ($sourceItems as $item) {
-        $catRaw = $hasProducts ? ($item['category_name'] ?? '') : ($item['category'] ?? '');
-        $brandRaw = $hasProducts ? ($item['brand_name'] ?? '') : ($item['brand'] ?? '');
+    foreach ($products as $item) {
+        $catRaw = $item['category_name'] ?? '';
+        $brandRaw = $item['brand_name'] ?? '';
 
         $catTrim = trim((string)$catRaw) ?: 'General';
         $catKey = strtolower($catTrim);
@@ -89,13 +80,12 @@
 <div id="catalogProductGrid" class="catalog-product-grid">
 
     <?php 
-        if ($hasProducts): 
             foreach ($products as $idx => $p):
                 $pId = (int)$p['id'];
                 $rawName = trim((string)($p['name'] ?? ''));
                 $rawBrand = trim((string)($p['brand_name'] ?? '')) ?: 'Verified Brand';
                 $rawCat = trim((string)($p['category_name'] ?? '')) ?: 'General';
-                $rawPrice = (float)($p['price'] ?? 0);
+                $rawPrice = (float)$p['final_price'];
 
                 $pName = htmlspecialchars($rawName);
                 $pBrand = htmlspecialchars($rawBrand);
@@ -122,58 +112,25 @@
                 <h3 class="catalog-product-title"><?= $pName ?></h3>
                 <div class="catalog-price-row">
                     <strong class="catalog-price-val"><?= $pPrice ?></strong>
+                    <?php $offerRow = $p; require APPROOT . '/Views/customer/promotion-price.php'; ?>
                     <span class="catalog-unit-label">/ <?= $pUnit ?></span>
                 </div>
                 <div>
                     <a href="<?= URLROOT; ?>/customer/product_detail/<?= $pId ?>" class="catalog-details-link">View Details</a>
                     <form method="POST" action="<?= URLROOT; ?>/cart/add" class="m-0">
+                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                         <input type="hidden" name="product_id" value="<?= $pId ?>">
                         <input type="hidden" name="quantity" value="1">
-                        <button type="submit" class="btn catalog-add-cart-btn">Add to Cart</button>
+                        <button type="submit" class="btn catalog-add-cart-btn" <?= $p['available'] ? '' : 'disabled' ?>><?= $p['available'] ? 'Add to Cart' : 'Unavailable' ?></button>
                     </form>
                 </div>
             </div>
         </div>
     <?php 
             endforeach;
-        else: 
-            // Fallback default catalog items with working Add to Cart forms
-            foreach ($defaultItems as $idx => $item):
-                $rawPrice = (float)$item['price'];
-                $pPriceData = number_format($rawPrice, 2, '.', '');
-    ?>
-        <div class="catalog-product-card"
-             data-category="<?= htmlspecialchars(strtolower($item['category'])) ?>"
-             data-brand="<?= htmlspecialchars(strtolower($item['brand'])) ?>"
-             data-price="<?= $pPriceData ?>"
-             data-name="<?= htmlspecialchars(strtolower($item['name'])) ?>"
-             data-index="<?= (int)$idx ?>">
-            <div class="catalog-img-box">
-                <span class="catalog-img-placeholder">[Product Image]</span>
-            </div>
-            <div class="catalog-card-body">
-                <span class="catalog-brand-label"><?= htmlspecialchars($item['brand']) ?></span>
-                <h3 class="catalog-product-title"><?= htmlspecialchars($item['name']) ?></h3>
-                <div class="catalog-price-row">
-                    <strong class="catalog-price-val"><?= formatMoney($rawPrice) ?></strong>
-                    <span class="catalog-unit-label">/ <?= htmlspecialchars($item['unit']) ?></span>
-                </div>
-                <div>
-                    <a href="<?= URLROOT; ?>/customer/product_detail/<?= $item['id'] ?>" class="catalog-details-link">View Details</a>
-                    <form method="POST" action="<?= URLROOT; ?>/cart/add" class="m-0">
-                        <input type="hidden" name="product_id" value="<?= $item['id'] ?>">
-                        <input type="hidden" name="quantity" value="1">
-                        <button type="submit" class="btn catalog-add-cart-btn">Add to Cart</button>
-                    </form>
-                </div>
-            </div>
-        </div>
-    <?php 
-            endforeach;
-        endif; 
     ?>
 
-    <div id="catalogEmptyState" class="catalog-empty-state is-hidden">
+    <div id="catalogEmptyState" class="catalog-empty-state <?= !empty($products) ? 'is-hidden' : '' ?>">
         <h3 class="catalog-empty-title">No matching products found</h3>
         <p class="catalog-empty-desc">Try adjusting or resetting your selected Category, Brand, Price Range, or search filters.</p>
         <button type="button" id="emptyResetFiltersBtn" class="btn catalog-more-btn">Reset Filters</button>
