@@ -1,6 +1,7 @@
 <?php
 
 require_once APPROOT . '/Models/Shared/PromotionPricingService.php';
+require_once APPROOT . '/Models/Shared/Notification.php';
 
 class Product {
     private $db;
@@ -102,6 +103,9 @@ public function createProduct($data) {
 
         // Everything worked
         $this->db->commit();
+        (new Notification($this->db))->notifyRole('admin','New product awaiting approval',
+            'A supplier submitted "'.$data['name'].'". Review it in Product Moderation.',
+            'system','product-submission:'.(int)$productId);
 
         // Return the new variant ID
         return $variantId;
@@ -230,7 +234,7 @@ public function updateProduct($data) {
         $this->db->beginTransaction();
 
         $productLock = $this->db->prepare(
-            "SELECT id FROM products
+            "SELECT id, admin_verification FROM products
              WHERE id = :id AND supplier_id = :supplier_id
              FOR UPDATE"
         );
@@ -238,7 +242,7 @@ public function updateProduct($data) {
             ':id' => (int)$data['id'],
             ':supplier_id' => (int)$data['supplier_id']
         ]);
-        if (!$productLock->fetch(PDO::FETCH_ASSOC)) {
+        if (!($oldProduct = $productLock->fetch(PDO::FETCH_ASSOC))) {
             $this->db->rollBack();
             return false;
         }
@@ -316,6 +320,11 @@ public function updateProduct($data) {
 
 
         $this->db->commit();
+        // Pending edits do not flood the admin inbox; a newly resubmitted approved/rejected item does.
+        if ($oldProduct['admin_verification'] !== 'Pending') {
+            (new Notification($this->db))->notifyRole('admin','Product resubmitted for approval',
+                'A supplier updated "'.$data['name'].'". Review the changes in Product Moderation.');
+        }
         return true;
     } catch (Throwable $e) {
         if ($this->db->inTransaction()) $this->db->rollBack();

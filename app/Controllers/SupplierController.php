@@ -164,10 +164,9 @@ class SupplierController extends Controller {
     }
 
     public function notifications() {
-        $this->requireSupplierSession();
-        $this->view('supplier/notifications', [
-            'notices' => $this->model('Notice')->getActiveForAudience('supplier', null)
-        ]);
+        $supplierId = $this->requireSupplierSession();
+        require_once APPROOT . '/Libraries/NotificationCenter.php';
+        NotificationCenter::render($this,'supplier',$supplierId);
     }
 
 public function catalog() {

@@ -97,8 +97,15 @@ class Household {
         );
         $stmt->execute([$householdId, $name, $email, password_hash($password, PASSWORD_DEFAULT)]);
 
+        $newMemberId = (int)$this->db->lastInsertId();
         $stmt = $this->db->prepare("INSERT INTO user_profiles (user_id, preferred_currency) VALUES (?, ?)");
-        $stmt->execute([$this->db->lastInsertId(), CURRENCY_CODE]);
+        $stmt->execute([$newMemberId, CURRENCY_CODE]);
+        try {
+            $notice = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) VALUES (?, 'Family account created', 'You have been added as a member of a Budget Pilot household.', 'family_invite', 0, NOW())");
+            $notice->execute([$newMemberId]);
+            $head = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) SELECT id,'Family member added',?, 'family_invite',0,NOW() FROM users WHERE household_id=? AND household_role='head' AND id<>?");
+            $head->execute([$name . ' has been added to your household.', (int)$householdId, $newMemberId]);
+        } catch (Throwable $e) { error_log('Household notification failed: '.$e->getMessage()); }
     }
 
     // Updates a member's name and email (and password only if a new one is given).

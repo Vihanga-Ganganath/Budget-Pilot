@@ -85,5 +85,19 @@ $query = function ($overrides = []) use ($f) {
             <?php if ($r['page'] < $r['pages']): ?><a class="pm-btn light" href="<?= $esc(URLROOT . '/admin/products?' . $query(['page' => $r['page'] + 1])) ?>">Next</a><?php endif; ?>
         </div>
     </section>
+    <section class="pm-panel" style="margin-top:24px">
+        <div class="pm-head"><div><h2 class="page-title">Possible Duplicate Products</h2><p class="page-subtitle">Exact name, category and brand matches. Compare before deactivating; matches are suggestions, not proof.</p></div></div>
+        <?php if (empty($data['duplicateCandidates'])): ?><p class="pm-muted">No likely duplicate product pairs found.</p><?php else: ?>
+            <div class="pm-table"><table><thead><tr><th>Product A</th><th>Product B</th><th>Comparison</th><th>Admin action</th></tr></thead><tbody>
+            <?php foreach ($data['duplicateCandidates'] as $pair): ?>
+                <tr>
+                    <td><strong><?= $esc($pair['first_name']) ?></strong><div class="pm-muted">ID #<?= (int)$pair['first_id'] ?> · <?= $esc($pair['first_supplier']) ?></div><div class="pm-muted">Brand: <?= $esc($pair['first_brand'] ?: '—') ?> · Size: <?= $esc($pair['first_size'] ?: '—') ?></div><div class="pm-muted">Price: Rs. <?= number_format((float)$pair['first_price'],2) ?> · <?= $esc($pair['first_status']) ?></div></td>
+                    <td><strong><?= $esc($pair['second_name']) ?></strong><div class="pm-muted">ID #<?= (int)$pair['second_id'] ?> · <?= $esc($pair['second_supplier']) ?></div><div class="pm-muted">Brand: <?= $esc($pair['second_brand'] ?: '—') ?> · Size: <?= $esc($pair['second_size'] ?: '—') ?></div><div class="pm-muted">Price: Rs. <?= number_format((float)$pair['second_price'],2) ?> · <?= $esc($pair['second_status']) ?></div></td>
+                    <td><?= $esc($pair['category_name'] ?: 'Uncategorized') ?><div class="pm-muted">Compare supplier, size, price and product details before action.</div></td>
+                    <td><form method="post" action="<?= $esc(URLROOT . '/admin/deactivateDuplicateProduct') ?>" onsubmit="return confirm('Deactivate product #<?= (int)$pair['second_id'] ?>? It will no longer be active in listings.')"><input type="hidden" name="csrf" value="<?= $esc($data['csrf']) ?>"><input type="hidden" name="id" value="<?= (int)$pair['second_id'] ?>"><button class="pm-btn danger" type="submit" <?= $pair['second_status'] === 'Inactive' ? 'disabled' : '' ?>>Deactivate #<?= (int)$pair['second_id'] ?></button></form></td>
+                </tr>
+            <?php endforeach; ?></tbody></table></div>
+        <?php endif; ?>
+    </section>
 </main>
 <?php require APPROOT . '/Views/shared/footer.php'; ?>

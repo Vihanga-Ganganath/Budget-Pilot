@@ -1,6 +1,8 @@
--- Budget Pilot | Standalone fresh installation (MariaDB/MySQL).
--- Import this file alone. Re-running it refreshes views and missing lookups only.
--- Existing installations with older table layouts need their own upgrade path.
+-- Budget Pilot | Combined schema and notification upgrade (MySQL 8 / MariaDB).
+-- Import this ONE file for a fresh installation or to upgrade the current Budget Pilot schema.
+-- Back up an existing database first. Existing tables and records are preserved.
+-- The notification upgrade checks the database metadata before adding columns or indexes.
+-- Very old/customized schemas may require additional migration steps.
 -- Optional local test data is provided separately in seed_test_data.sql.
 -- Tables are in dependency order, so foreign key enforcement stays enabled.
 SET NAMES utf8mb4;
@@ -294,7 +296,10 @@ CREATE TABLE IF NOT EXISTS notifications (
     message TEXT NOT NULL,
     type ENUM('budget_alert', 'promotion', 'family_invite', 'system') NOT NULL,
     is_read BOOLEAN DEFAULT FALSE,
+    reference_key VARCHAR(120) NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_notifications_user_reference (user_id, reference_key),
+    INDEX idx_notifications_user_read_created (user_id, is_read, created_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -452,7 +457,8 @@ CREATE TABLE IF NOT EXISTS security_login_attempts (
     successful TINYINT(1) NOT NULL DEFAULT 0,
     attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_attempted (attempted_at),
-    INDEX idx_email_ip (email, ip_address, attempted_at)
+    INDEX idx_email_ip (email, ip_address, attempted_at),
+    INDEX idx_security_email_role_time (email, role, attempted_at, successful)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS security_resolutions (
@@ -471,6 +477,17 @@ CREATE TABLE IF NOT EXISTS security_sessions (
     last_seen TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     revoked TINYINT(1) NOT NULL DEFAULT 0,
     INDEX idx_active (last_seen, revoked)
+) ENGINE=InnoDB;
+
+-- Email-based security review
+CREATE TABLE IF NOT EXISTS security_email_resolutions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(150) NOT NULL,
+    role VARCHAR(20) NOT NULL,
+    resolved_by INT NOT NULL,
+    resolved_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_email_resolution (email, role, resolved_at),
+    CONSTRAINT fk_security_email_resolution_admin FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Cart Items (Live Cart)
@@ -552,6 +569,39 @@ CREATE TABLE IF NOT EXISTS supplier_documents (
     CONSTRAINT fk_supplier_documents_user
         FOREIGN KEY (supplier_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- ============================================================
+-- Notification upgrade for existing tables (safe to rerun).
+-- Fresh databases skip each step because the fields and indexes
+-- are already included in the CREATE TABLE statements above.
+-- ============================================================
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='reference_key'),
+    'SELECT 1', 'ALTER TABLE notifications ADD COLUMN reference_key VARCHAR(120) NULL');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
+
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND INDEX_NAME='uq_notifications_user_reference'),
+    'SELECT 1', 'CREATE UNIQUE INDEX uq_notifications_user_reference ON notifications (user_id, reference_key)');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
+
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND INDEX_NAME='idx_notifications_user_read_created'),
+    'SELECT 1', 'CREATE INDEX idx_notifications_user_read_created ON notifications (user_id, is_read, created_at)');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
+
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='security_login_attempts' AND INDEX_NAME='idx_security_email_role_time'),
+    'SELECT 1', 'CREATE INDEX idx_security_email_role_time ON security_login_attempts (email, role, attempted_at, successful)');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
 
 -- Reference data
 -- Product creation falls back to category 1 when no category is selected.

@@ -15,7 +15,7 @@ class AdminDashboard
         $recent = $this->db->query("SELECT name,role,account_status,created_at FROM users ORDER BY created_at DESC,id DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC);
         $alerts = [];
         try {
-            $alerts = $this->db->query("SELECT email,role,ip_address,COUNT(*) attempts,MAX(attempted_at) last_attempt FROM security_login_attempts WHERE successful=0 AND attempted_at >= NOW()-INTERVAL 1 DAY GROUP BY email,role,ip_address HAVING COUNT(*)>=3 ORDER BY last_attempt DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+            $alerts = $this->db->query("SELECT LOWER(email) email,role,COUNT(*) attempts,MAX(attempted_at) last_attempt FROM security_login_attempts WHERE successful=0 AND attempted_at >= NOW()-INTERVAL 1 DAY GROUP BY LOWER(email),role HAVING COUNT(*)>=3 ORDER BY last_attempt DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log('Dashboard audit unavailable: ' . $e->getMessage());
         }

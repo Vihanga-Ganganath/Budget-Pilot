@@ -107,13 +107,13 @@ $supplierPct = $total ? 100 * (int)$tot['suppliers'] / $total : 0;
     <div class="card-heading-row">
         <h3>Suspicious Login Failures</h3><a href="<?= $esc(URLROOT) ?>/admin/security" class="view-all-link">Security &amp; Audit</a>
     </div>
-    <p class="dashboard-note">Three or more failed attempts from the same email, role and IP in 24 hours.</p><?php if (empty($data['alerts'])): ?><p>No suspicious login-failure groups found.</p><?php else: ?><div class="admin-table-responsive">
+    <p class="dashboard-note">Three or more failed attempts for the same email and role in 24 hours.</p><?php if (empty($data['alerts'])): ?><p>No suspicious login-failure groups found.</p><?php else: ?><div class="admin-table-responsive">
             <table class="admin-table">
                 <thead>
                     <tr>
                         <th>Email</th>
                         <th>Role</th>
-                        <th>IP</th>
+                        
                         <th>Failures</th>
                         <th>Last attempt</th>
                     </tr>
@@ -121,7 +121,7 @@ $supplierPct = $total ? 100 * (int)$tot['suppliers'] / $total : 0;
                 <tbody><?php foreach (array_slice($data['alerts'], 0, 8) as $alert): ?><tr>
                             <td><?= $esc($alert['email']) ?></td>
                             <td><?= $esc($alert['role']) ?></td>
-                            <td><?= $esc($alert['ip_address']) ?></td>
+                            
                             <td><?= (int)$alert['attempts'] ?></td>
                             <td><?= $esc($alert['last_attempt']) ?></td>
                         </tr><?php endforeach; ?></tbody>

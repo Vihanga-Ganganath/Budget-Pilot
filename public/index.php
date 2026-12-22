@@ -1,4 +1,13 @@
 <?php
+// Daily command for Windows Task Scheduler / cron; never accepted via HTTP.
+if (PHP_SAPI === 'cli' && ($argv[1] ?? '') === 'reminders:generate') {
+    require_once dirname(__DIR__) . '/app/Config/config.php';
+    require_once APPROOT . '/Config/Database.php';
+    require_once APPROOT . '/Libraries/Controller.php';
+    require_once APPROOT . '/Controllers/ReminderController.php';
+    exit((new ReminderController())->generate());
+}
+
 // පද්ධතියේ Sessions ආරම්භ කිරීම
 session_start();
 // 1. Load the configuration file (This is where URLROOT is!)
