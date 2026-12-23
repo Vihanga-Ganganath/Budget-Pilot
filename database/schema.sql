@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS households (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     created_by_user_id INT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    join_code VARCHAR(12) NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_households_join_code (join_code)
 ) ENGINE=InnoDB;
 
 -- Product Categories
@@ -37,7 +39,8 @@ CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT,
     role ENUM('customer', 'supplier', 'admin') DEFAULT 'customer',
-    household_role ENUM('head', 'member') NULL DEFAULT NULL,
+    household_role ENUM('head', 'member', 'viewer') NULL DEFAULT NULL,
+    household_managed TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Login was created by the household head',
     name VARCHAR(100) NOT NULL,
     email VARCHAR(150) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -506,6 +509,7 @@ CREATE TABLE IF NOT EXISTS cart_items (
 CREATE TABLE IF NOT EXISTS incomes (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
+    household_id INT NULL COMMENT 'Household the income belonged to in that month',
     source VARCHAR(100) NOT NULL DEFAULT 'Primary Income',
     amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
     month INT NOT NULL,
@@ -513,8 +517,10 @@ CREATE TABLE IF NOT EXISTS incomes (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_user_month_year (user_id, month, year),
+    INDEX idx_incomes_household_period (household_id, year, month),
     UNIQUE KEY unique_user_source_month_year (user_id, source, month, year),
-    CONSTRAINT fk_incomes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    CONSTRAINT fk_incomes_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_incomes_household FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- Expenses
@@ -602,6 +608,61 @@ SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS
 PREPARE migration FROM @sql;
 EXECUTE migration;
 DEALLOCATE PREPARE migration;
+
+-- ============================================================
+-- Household upgrade for existing tables (safe to rerun).
+-- Adds join codes, the read-only viewer role and income ownership.
+-- The data steps run only once, when incomes.household_id is first added.
+-- ============================================================
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='households' AND COLUMN_NAME='join_code'),
+    'SELECT 1', 'ALTER TABLE households ADD COLUMN join_code VARCHAR(12) NULL, ADD UNIQUE KEY uq_households_join_code (join_code)');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
+
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='household_role' AND COLUMN_TYPE LIKE '%viewer%'),
+    'SELECT 1', 'ALTER TABLE users MODIFY household_role ENUM(''head'',''member'',''viewer'') NULL DEFAULT NULL');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
+
+SET @household_upgrade = NOT EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='incomes' AND COLUMN_NAME='household_id');
+
+SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='household_managed'),
+    'SELECT 1', 'ALTER TABLE users ADD COLUMN household_managed TINYINT(1) NOT NULL DEFAULT 0');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
+
+SET @sql = IF(NOT @household_upgrade,
+    'SELECT 1', 'ALTER TABLE incomes ADD COLUMN household_id INT NULL, ADD INDEX idx_incomes_household_period (household_id, year, month), ADD CONSTRAINT fk_incomes_household FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE SET NULL');
+PREPARE migration FROM @sql;
+EXECUTE migration;
+DEALLOCATE PREPARE migration;
+
+-- A household creator whose role was never saved is its head.
+UPDATE users u JOIN households h ON h.id = u.household_id AND h.created_by_user_id = u.id
+SET u.household_role = 'head'
+WHERE @household_upgrade AND u.role = 'customer' AND u.household_role IS NULL;
+
+-- Until now every member login was created by the head.
+UPDATE users SET household_managed = 1
+WHERE @household_upgrade AND household_role = 'member';
+
+-- The old household of past income was never stored. Use the current one, but only
+-- for confirmed members: a missing role means the old fallback attached the user.
+UPDATE incomes i JOIN users u ON u.id = i.user_id SET i.household_id = u.household_id
+WHERE @household_upgrade AND u.household_role IS NOT NULL;
+
+UPDATE budgets b JOIN users u ON u.id = b.user_id SET b.household_id = u.household_id
+WHERE @household_upgrade AND b.household_id IS NULL AND u.household_role IS NOT NULL;
+
+UPDATE expenses e JOIN users u ON u.id = e.user_id SET e.household_id = u.household_id
+WHERE @household_upgrade AND e.household_id IS NULL AND u.household_role IS NOT NULL;
 
 -- Reference data
 -- Product creation falls back to category 1 when no category is selected.

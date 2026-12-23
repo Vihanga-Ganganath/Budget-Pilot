@@ -1,6 +1,10 @@
 <?php $pageCss = 'customer/addExpense'; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
 $old = $data['old'];
+$isHead   = CustomerSession::isHead();
+$canSpend = CustomerSession::canSpend(); // viewers can only look
+// Loans are paid by the account holder only.
+$payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($isHead || strtolower(trim($p['category_name'])) !== 'loan'));
 $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
 ?>
 
@@ -15,6 +19,13 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
     <p class="dashboard-flash"><?php echo htmlspecialchars($data['flash']); ?></p>
 <?php endif; ?>
 
+<?php if (!empty($data['notice_error'])): ?>
+    <p class="text-danger mb-16"><?php echo htmlspecialchars($data['notice_error']); ?></p>
+<?php endif; ?>
+<?php if (!$canSpend): ?>
+    <p class="text-muted mb-16">You have view-only access. Only the account holder and members can add expenses.</p>
+<?php endif; ?>
+
 <!-- ===== PENDING FIXED PAYMENTS (One-Click Pay) ===== -->
 <?php if (!empty($data['pending_fixed'])): ?>
     <section class="pending-fixed-card">
@@ -27,16 +38,18 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
                     Mandatory fixed expenses due this month (Rent, Loan, Tuition). One click automatically records the expense and marks it paid.
                 </p>
             </div>
+            <?php if ($payable): ?>
             <form method="post" action="<?php echo URLROOT; ?>/customer/markAllAsPaid" class="m-0">
                 <input type="hidden" name="action" value="mark_all_as_paid">
                 <input type="hidden" name="loan_csrf" value="<?= htmlspecialchars($_SESSION['loan_csrf']) ?>">
-                <?php foreach ($data['pending_fixed'] as $item): if (!empty($item['loan_id'])): ?>
+                <?php foreach ($payable as $item): if (!empty($item['loan_id'])): ?>
                     <input type="hidden" name="loan_amount[<?= (int)$item['id'] ?>]" value="<?= (float)$item['amount'] ?>">
                 <?php endif; endforeach; ?>
                 <button type="submit" class="pending-pay-all-btn">
-                    I paid all (<?php echo count($data['pending_fixed']); ?>)
+                    I paid all (<?php echo count($payable); ?>)
                 </button>
             </form>
+            <?php endif; ?>
         </div>
 
         <div class="pending-fixed-grid">
@@ -74,6 +87,7 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
                         </div>
                     </div>
 
+                    <?php if (in_array($pf, $payable, true)): ?>
                     <form method="post" action="<?php echo URLROOT; ?>/customer/markAsPaid" class="m-0">
                         <input type="hidden" name="action" value="mark_as_paid">
                         <?php if (!empty($pf['loan_id'])): ?>
@@ -85,6 +99,9 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
                             Paid it (<?php echo formatMoney($pf['amount']); ?>)
                         </button>
                     </form>
+                    <?php elseif ($canSpend): ?>
+                        <small class="text-muted">Only the account holder can pay loans.</small>
+                    <?php endif; ?>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -93,6 +110,7 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
 
 <div class="expense-layout">
     <!-- ===== Form ===== -->
+    <?php if ($canSpend): ?>
     <section class="expense-card">
         <form method="post" action="<?php echo URLROOT; ?>/customer/addExpense">
             <label class="expense-label">Amount (<?= CURRENCY_CODE ?>)</label>
@@ -122,6 +140,7 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
             </div>
         </form>
     </section>
+    <?php endif; ?>
 
     <!-- ===== This month: spent / limit per category ===== -->
     <section class="expense-card">

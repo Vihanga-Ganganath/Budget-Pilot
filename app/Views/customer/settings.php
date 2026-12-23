@@ -38,7 +38,7 @@ $genders  = ['male' => 'Male', 'female' => 'Female', 'other' => 'Other', 'prefer
                     <span class="identity__avatar" style="<?php echo $photo ? "background-image:url('" . htmlspecialchars($photo) . "')" : 'background-color:var(--color-primary)'; ?>"><?php echo $photo ? '' : htmlspecialchars($initials); ?></span>
                     <div class="identity__text">
                         <h2 class="identity__name"><?php echo htmlspecialchars($u['name']); ?></h2>
-                        <p class="identity__role"><?php echo $u['household_role'] == 'head' ? 'Account Holder' : 'Family Member'; ?></p>
+                        <p class="identity__role"><?php echo ['head' => 'Account Holder', 'member' => 'Family Member', 'viewer' => 'Viewer'][$_SESSION['household_role'] ?? ''] ?? 'No household yet'; ?></p>
                         <label class="label settings-photo-label" for="photo">Change photo</label>
                         <input id="photo" name="photo" type="file" accept="image/*" />
                     </div>
@@ -208,11 +208,13 @@ $genders  = ['male' => 'Male', 'female' => 'Female', 'other' => 'Other', 'prefer
                                 <span class="person__tag person__tag--you">You</span>
                             <?php elseif ($person['household_role'] == 'head'): ?>
                                 <span class="person__tag person__tag--main">Holder</span>
+                            <?php elseif ($person['household_role'] == 'viewer'): ?>
+                                <span class="person__tag">Viewer</span>
                             <?php endif; ?>
                         </li>
                     <?php endforeach; ?>
                 </ul>
-                <a class="btn btn--soft btn--block" href="<?php echo URLROOT; ?>/customer/household">Manage household</a>
+                <a class="btn btn--soft btn--block" href="<?php echo URLROOT; ?>/customer/household"><?php echo empty($_SESSION['household_id']) ? 'Create or join a household' : 'Manage household'; ?></a>
             </section>
         </div>
     </div>

@@ -35,27 +35,88 @@ class IncomeModel {
             return [];
         }
 
+        $this->fillHousehold($householdId);
         $stmt = $this->db->prepare(
-            "SELECT u.id, u.name, u.household_role, 
-                    COALESCE(
-                        (SELECT i.amount FROM incomes i WHERE i.user_id = u.id AND i.month = MONTH(CURDATE()) AND i.year = YEAR(CURDATE()) LIMIT 1),
-                        p.monthly_income, 
-                        0.00
-                    ) AS monthly_income
+            "SELECT u.id, u.name, u.household_role,
+                    COALESCE(i.amount, p.monthly_income, 0.00) AS monthly_income
              FROM users u
              LEFT JOIN user_profiles p ON p.user_id = u.id
-             WHERE u.household_id = ?
+             LEFT JOIN incomes i ON i.user_id = u.id AND i.source = 'Primary Income' AND i.month = ? AND i.year = ?
+             WHERE u.household_id = ? AND u.household_role IS NOT NULL
              ORDER BY u.household_role = 'head' DESC, u.name"
         );
-        $stmt->execute([$householdId]);
+        $stmt->execute([(int) date('n'), (int) date('Y'), $householdId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     // Changes one person's monthly income (only people in this household).
     public function updateIncome($userId, $householdId, $amount) {
-        if (!$householdId) return;
+        if (!$householdId || (new Household($this->db))->getHouseholdId($userId) !== (int) $householdId) return false;
 
-        $this->saveIncome($userId, 'Primary Income', $amount);
+        return $this->saveIncome($userId, 'Primary Income', $amount);
+    }
+
+    // ===================== MONTHLY HISTORY =====================
+
+    /**
+     * Gives every month since the first record its own 'Primary Income' row, copied from
+     * the month before it. Existing rows are never changed. A person with only a profile
+     * amount gets a row for the current month: older months are unknown, so not invented.
+     */
+    public function fillMissingMonths($userId, ?DateTimeInterface $today = null) {
+        $userId = (int) $userId;
+        $today = $today ?? new DateTimeImmutable('today');
+        $now = (int) $today->format('Y') * 12 + (int) $today->format('n') - 1; // months as one number
+
+        $stmt = $this->db->prepare(
+            "SELECT year * 12 + month - 1 AS period, amount, household_id FROM incomes
+             WHERE user_id = ? AND source = 'Primary Income' AND year * 12 + month - 1 <= ? ORDER BY year, month"
+        );
+        $stmt->execute([$userId, $now]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows && (int) end($rows)['period'] === $now && count($rows) === $now - (int) $rows[0]['period'] + 1) return;
+
+        $current = (new Household($this->db))->getHouseholdId($userId);
+        $insert = $this->db->prepare(
+            "INSERT INTO incomes (user_id, household_id, source, amount, month, year) VALUES (?, ?, 'Primary Income', ?, ?, ?)
+             ON DUPLICATE KEY UPDATE id = id"
+        );
+        if (!$rows) {
+            $profile = $this->db->prepare('SELECT monthly_income FROM user_profiles WHERE user_id = ?');
+            $profile->execute([$userId]);
+            $amount = (float) $profile->fetchColumn();
+            if ($amount > 0) $insert->execute([$userId, $current, $amount, $now % 12 + 1, intdiv($now, 12)]);
+            return;
+        }
+
+        $byPeriod = array_column($rows, null, 'period');
+        $last = (int) end($rows)['period'];
+        $amount = $household = null;
+        for ($period = (int) $rows[0]['period']; $period <= $now; $period++) {
+            if (isset($byPeriod[$period])) {
+                $amount = $byPeriod[$period]['amount'];
+                $household = $byPeriod[$period]['household_id'];
+                continue;
+            }
+            // Months after the last record belong to the household the person is in now.
+            $owner = $period > $last ? $current : $household;
+            $insert->execute([$userId, $owner, $amount, $period % 12 + 1, intdiv($period, 12)]);
+        }
+    }
+
+    // Fills missing months for everyone who is in the household now.
+    public function fillHousehold($householdId, ?DateTimeInterface $today = null) {
+        $stmt = $this->db->prepare('SELECT id FROM users WHERE household_id = ? AND household_role IS NOT NULL');
+        $stmt->execute([(int) $householdId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $userId) {
+            $this->fillMissingMonths($userId, $today);
+        }
+    }
+
+    // When someone changes household, only the current month moves with them.
+    public function moveCurrentMonth($userId, $householdId) {
+        $stmt = $this->db->prepare('UPDATE incomes SET household_id = ? WHERE user_id = ? AND month = ? AND year = ?');
+        $stmt->execute([$householdId, (int) $userId, (int) date('n'), (int) date('Y')]);
     }
 
     // 3: additional income for this month (saved in transactions as type 'income')
@@ -108,14 +169,18 @@ class IncomeModel {
             return false;
         }
 
-        // 1. Insert or update in incomes table
+        // 1. Keep the months before this one, then save this month. The household is stored
+        // when the row is created and stays the same when the amount is edited.
+        $this->fillMissingMonths($user_id);
         $query = "
-            INSERT INTO incomes (user_id, source, amount, month, year, created_at)
-            VALUES (:user_id, :source, :amount, :month, :year, NOW())
+            INSERT INTO incomes (user_id, household_id, source, amount, month, year, created_at)
+            VALUES (:user_id, :household_id, :source, :amount, :month, :year, NOW())
             ON DUPLICATE KEY UPDATE amount = :amount_update, updated_at = NOW()
         ";
         $stmt = $this->db->prepare($query);
         $stmt->bindValue(':user_id', $user_id, PDO::PARAM_INT);
+        $householdId = (new Household($this->db))->getHouseholdId($user_id);
+        $stmt->bindValue(':household_id', $householdId, $householdId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
         $stmt->bindValue(':source', $source, PDO::PARAM_STR);
         $stmt->bindValue(':amount', $amount);
         $stmt->bindValue(':amount_update', $amount);
@@ -123,7 +188,11 @@ class IncomeModel {
         $stmt->bindValue(':year', $year, PDO::PARAM_INT);
         $saved = $stmt->execute();
 
-        // 2. Sync to user_profiles table (crucial for profile & household queries)
+        // 2. The profile holds the current primary income only. Other sources and
+        // corrections to past months must not replace it.
+        if ($source !== 'Primary Income' || $month !== (int)date('n') || $year !== (int)date('Y')) {
+            return $saved;
+        }
         try {
             $upStmt = $this->db->prepare("
                 INSERT INTO user_profiles (user_id, monthly_income, preferred_currency)
@@ -153,65 +222,28 @@ class IncomeModel {
         $month = !empty($month) ? (int)$month : (int)date('m');
         $year = !empty($year) ? (int)$year : (int)date('Y');
 
-        // 1. Query incomes table for this user
-        $stmt = $this->db->prepare("
-            SELECT COALESCE(SUM(amount), 0.00) 
-            FROM incomes 
-            WHERE user_id = :user_id AND month = :month AND year = :year
-        ");
-        $stmt->execute([':user_id' => $user_id, ':month' => $month, ':year' => $year]);
+        $householdId = (new Household($this->db))->getHouseholdId($user_id);
+        if (!$householdId) {
+            $this->fillMissingMonths($user_id);
+            $stmt = $this->db->prepare('SELECT COALESCE(SUM(amount), 0) FROM incomes WHERE user_id = ? AND month = ? AND year = ?');
+            $stmt->execute([$user_id, $month, $year]);
+            return round((float)$stmt->fetchColumn(), 2);
+        }
+
+        // Each person has a row per month, so a past month never uses today's profile amount.
+        $this->fillHousehold($householdId);
+        $stmt = $this->db->prepare('SELECT COALESCE(SUM(amount), 0) FROM incomes WHERE household_id = ? AND month = ? AND year = ?');
+        $stmt->execute([$householdId, $month, $year]);
         $total = (float)$stmt->fetchColumn();
 
-        // 2. Check user's household to aggregate family member incomes
-        $householdId = (new Household($this->db))->getHouseholdId($user_id);
-
-        if ($householdId) {
-            // Aggregate family members from incomes table
-            $famStmt = $this->db->prepare("
-                SELECT COALESCE(SUM(i.amount), 0.00)
-                FROM incomes i
-                JOIN users u ON u.id = i.user_id
-                WHERE u.household_id = :household_id AND u.id != :user_id 
-                  AND i.month = :month AND i.year = :year
-            ");
-            $famStmt->execute([
-                ':household_id' => $householdId,
-                ':user_id'      => $user_id,
-                ':month'        => $month,
-                ':year'         => $year
-            ]);
-            $famTotal = (float)$famStmt->fetchColumn();
-            $total += $famTotal;
-
-            // If incomes table had no records, check user_profiles
-            if ($total <= 0.00) {
-                $profStmt = $this->db->prepare("
-                    SELECT COALESCE(SUM(p.monthly_income), 0.00)
-                    FROM users u
-                    JOIN user_profiles p ON p.user_id = u.id
-                    WHERE u.household_id = ?
-                ");
-                $profStmt->execute([$householdId]);
-                $total = (float)$profStmt->fetchColumn();
-            }
-
-            // Also include additional incomes recorded in transactions
-            $txStmt = $this->db->prepare("
-                SELECT COALESCE(SUM(amount), 0.00) 
-                FROM transactions 
-                WHERE household_id = ? AND type = 'income'
-                  AND MONTH(transaction_date) = ? AND YEAR(transaction_date) = ?
-            ");
-            $txStmt->execute([$householdId, $month, $year]);
-            $total += (float)$txStmt->fetchColumn();
-        } else {
-            // If user has no household, check user_profiles as fallback
-            if ($total <= 0.00) {
-                $profStmt = $this->db->prepare("SELECT COALESCE(monthly_income, 0.00) FROM user_profiles WHERE user_id = ? LIMIT 1");
-                $profStmt->execute([$user_id]);
-                $total = (float)$profStmt->fetchColumn();
-            }
-        }
+        // Additional incomes are recorded in transactions
+        $stmt = $this->db->prepare("
+            SELECT COALESCE(SUM(amount), 0.00) FROM transactions
+            WHERE household_id = ? AND type = 'income'
+              AND MONTH(transaction_date) = ? AND YEAR(transaction_date) = ?
+        ");
+        $stmt->execute([$householdId, $month, $year]);
+        $total += (float)$stmt->fetchColumn();
 
         return round($total, 2);
     }

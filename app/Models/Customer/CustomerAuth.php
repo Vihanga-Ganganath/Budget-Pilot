@@ -1,7 +1,9 @@
 <?php
+require_once APPROOT . '/Models/Customer/IncomeModel.php';
+require_once APPROOT . '/Models/Customer/Household.php';
 /*
  * CustomerAuth model - customer LOGIN and CREATE ACCOUNT.
- * Tables used: households, users, user_profiles, savings_goals, login_history, password_resets
+ * Tables used: households, users, user_profiles, incomes, savings_goals, login_history, password_resets
  */
 class CustomerAuth {
     private $db;
@@ -60,6 +62,7 @@ class CustomerAuth {
     }
 
     // Creates a household and its main account holder (head).
+    // With $owner['join'] (a household id) the person joins it as a member instead.
     // $owner = name, email, password, nic, gender, age, income, savings, photo
     // Returns the new household id, or false if something failed.
     public function register($owner) {
@@ -67,17 +70,29 @@ class CustomerAuth {
             $this->db->beginTransaction();
 
             // 1. households - reuse the lowest free number
-            $householdId = $this->nextHouseholdId();
-            $stmt = $this->db->prepare("INSERT INTO households (id, name) VALUES (?, ?)");
-            $stmt->execute([$householdId, $owner['name'] . "'s Household"]);
+            $joining = !empty($owner['join']);
+            $householdId = $joining ? (int) $owner['join'] : $this->nextHouseholdId();
+            if (!$joining) {
+                $stmt = $this->db->prepare("INSERT INTO households (id, name) VALUES (?, ?)");
+                $stmt->execute([$householdId, $owner['name'] . "'s Household"]);
+            }
 
             // 2. users + user_profiles - the main account holder
-            $ownerId = $this->addUser($householdId, 'head', $owner);
+            $ownerId = $this->addUser($householdId, $joining ? 'member' : 'head', $owner);
             $stmt = $this->db->prepare(
                 "INSERT INTO user_profiles (user_id, profile_picture_url, monthly_income, financial_goals, preferred_currency)
                  VALUES (?, ?, ?, ?, ?)"
             );
             $stmt->execute([$ownerId, $owner['photo'], $owner['income'], $owner['savings'], CURRENCY_CODE]);
+
+            // the first month of the income history
+            (new IncomeModel($this->db))->saveIncome($ownerId, 'Primary Income', $owner['income']);
+
+            if ($joining) {
+                $this->db->commit();
+                (new Household($this->db))->notifyJoined($householdId, $ownerId);
+                return $householdId;
+            }
 
             // 3. savings_goals - the savings goal entered at sign-up
             $stmt = $this->db->prepare("INSERT INTO savings_goals (household_id, name, target_amount) VALUES (?, 'Monthly Savings Goal', ?)");
@@ -91,7 +106,7 @@ class CustomerAuth {
             return $householdId;
 
         } catch (PDOException $e) {
-            $this->db->rollBack();
+            if ($this->db->inTransaction()) $this->db->rollBack();
             return false;
         }
     }

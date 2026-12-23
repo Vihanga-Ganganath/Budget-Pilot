@@ -8,9 +8,13 @@ class ExpenseService {
         $this->budgetModel = $budgetModel;
     }
 
-    public function recordCategoryExpense($userId, $householdId, $categoryId, $amount, $date, $description) {
+    public function recordCategoryExpense($userId, $householdId, $categoryId, $amount, $date, $description, $allowLoans = false) {
         $this->expenseModel->recordExpense($userId, $categoryId, $amount, $date, $description, $householdId);
-        $this->budgetModel->markBudgetPaidIfCovered($userId, $categoryId, $date, $householdId);
+        // Only the household head can settle a loan, so other people's expenses never do.
+        $category = array_column($this->budgetModel->getCategories(), 'name', 'id')[$categoryId] ?? '';
+        if ($allowLoans || strtolower(trim($category)) !== 'loan') {
+            $this->budgetModel->markBudgetPaidIfCovered($userId, $categoryId, $date, $householdId);
+        }
     }
 
     public function pageData($userId, $householdId, array $categories) {

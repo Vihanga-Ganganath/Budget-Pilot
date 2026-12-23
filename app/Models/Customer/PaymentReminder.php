@@ -8,17 +8,17 @@ final class PaymentReminder {
         $this->db = $db ?? (new Database())->getConnection();
     }
 
-    // Personal budget: its owner. Shared budget without an owner: active household members.
+    // The person who made the budget. If nobody did, or they have left: active household members.
     // No default-household assignment or cross-household recipient fallback.
     public function generate(?int $customerId = null): array {
         $sql = "
             SELECT b.id, b.custom_name, b.category_name, b.due_date, b.penalty_rate,
                    u.id AS recipient_id
             FROM view_budget_category_details b
-            JOIN users u ON (
-                b.user_id = u.id OR
-                ((b.user_id IS NULL OR b.user_id = 0) AND b.household_id = u.household_id)
-            )
+            JOIN users u ON u.household_id = b.household_id AND u.household_role IS NOT NULL
+                AND (b.user_id = u.id OR NOT EXISTS (
+                    SELECT 1 FROM users o WHERE o.id = b.user_id AND o.household_id = b.household_id
+                ))
             WHERE u.role='customer' AND u.account_status='active'
               AND b.is_paid=0 AND b.due_date BETWEEN
                   DATE_ADD(CURDATE(), INTERVAL 1 DAY) AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)

@@ -116,6 +116,12 @@ function oldValue($old, $key) { return htmlspecialchars($old[$key] ?? ''); }
       <div class="input"><span class="input__prefix"><?= CURRENCY_SYMBOL ?></span><input id="savings" name="savings" type="number" min="0" step="0.01" placeholder="1,000" value="<?php echo oldValue($old, 'savings'); ?>" /></div>
     </div>
 
+    <div class="field">
+      <label class="label" for="join_code">Household code (optional)</label>
+      <div class="input"><input id="join_code" name="join_code" type="text" maxlength="12" autocomplete="off" placeholder="ABCD-2345" value="<?php echo oldValue($old, 'join_code'); ?>" /></div>
+      <p class="photo__hint" style="margin-top:6px">Got a code from a family member? Enter it to join their household. Leave it empty to start your own.</p>
+    </div>
+
     <label class="check">
       <input type="checkbox" id="terms" name="terms" value="1" <?php echo !empty($old['terms']) ? 'checked' : ''; ?> />
       <span>I agree to the Terms of Service and Privacy Policy</span>
