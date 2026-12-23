@@ -12,8 +12,8 @@ require_once APPROOT . '/Models/Customer/ExpenseModel.php';
 class CartModel {
     private $db;
 
-    public function __construct() {
-        $this->db = (new Database())->getConnection();
+    public function __construct(?PDO $db = null) {
+        $this->db = $db ?? (new Database())->getConnection();
     }
 
     /**
