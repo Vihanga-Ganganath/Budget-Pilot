@@ -6,18 +6,9 @@
     margin-bottom: 4px;
 }
 
-.settings-card-title.danger {
-    margin-bottom: 16px;
-    color: var(--color-danger);
-}
-
 .settings-card-subtitle {
     margin-bottom: 20px;
     font-size: 0.85rem;
-}
-
-.settings-preferences-title {
-    margin-bottom: 16px;
 }
 
 .avatar-actions-wrap {
@@ -26,10 +17,6 @@
 
 .avatar-hidden-input {
     display: none;
-}
-
-.avatar-remove-icon {
-    margin-right: 5px;
 }
 
 .flash-msg-banner {
@@ -47,4 +34,30 @@
     cursor: pointer;
     font-size: 1.1rem;
     line-height: 1;
+}
+
+/* Both remaining account panels use the available space. */
+.settings-columns {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    align-items: start;
+}
+
+.settings-columns > .dashboard-card {
+    min-width: 0;
+}
+
+.settings-field-hint {
+    margin-top: 7px;
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+}
+
+.avatar-actions {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 420px) {
+    .avatar-zone {
+        align-items: flex-start;
+    }
 }

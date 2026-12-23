@@ -148,6 +148,29 @@ class User {
         return $stmt->fetch(PDO::FETCH_OBJ);
     }
 
+    /** Update only the name and email of the specified active admin. */
+    public function updateAdminProfile($userId, $name, $email) {
+        $stmt = $this->db->prepare("UPDATE users SET name = ?, email = ?
+            WHERE id = ? AND role = 'admin' AND account_status = 'active'");
+        return $stmt->execute([$name, $email, $userId]);
+    }
+
+    /** The hash is used only server-side for current password verification. */
+    public function getAdminPasswordHash($userId) {
+        $stmt = $this->db->prepare("SELECT password_hash FROM users
+            WHERE id = ? AND role = 'admin' AND account_status = 'active'");
+        $stmt->execute([$userId]);
+        return $stmt->fetchColumn();
+    }
+
+    /** Only replace the password if the verified hash has not changed. */
+    public function updateAdminPassword($userId, $currentHash, $newPassword) {
+        $stmt = $this->db->prepare("UPDATE users SET password_hash = ?
+            WHERE id = ? AND role = 'admin' AND account_status = 'active' AND password_hash = ?");
+        $stmt->execute([password_hash($newPassword, PASSWORD_DEFAULT), $userId, $currentHash]);
+        return $stmt->rowCount() === 1;
+    }
+
     /**
      * Store the uploaded avatar filename for an admin user.
      * We reuse user_profiles.profile_picture_url — create the row if it doesn't exist.
