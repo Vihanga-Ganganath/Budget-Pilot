@@ -249,5 +249,6 @@
         </section>
     </div>
 </div>
+<?php require APPROOT . '/Views/customer/saved-lists.php'; ?>
 </main>
 <?php require APPROOT . '/Views/shared/footer.php'; ?>

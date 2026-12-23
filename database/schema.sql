@@ -270,6 +270,19 @@ CREATE TABLE IF NOT EXISTS shopping_lists (
     FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- Private grants. A list has no recipients until its owner selects them.
+CREATE TABLE IF NOT EXISTS shopping_list_shares (
+    list_id INT NOT NULL,
+    shared_with_user_id INT NOT NULL,
+    shared_by_user_id INT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (list_id, shared_with_user_id),
+    INDEX idx_shared_lists (shared_with_user_id, list_id),
+    FOREIGN KEY (list_id) REFERENCES shopping_lists(id) ON DELETE CASCADE,
+    FOREIGN KEY (shared_with_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (shared_by_user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- Promotions
 CREATE TABLE IF NOT EXISTS promotions (
     id INT AUTO_INCREMENT PRIMARY KEY,

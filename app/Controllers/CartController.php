@@ -1,17 +1,21 @@
 <?php
 require_once APPROOT . '/Models/Customer/CartModel.php';
+require_once APPROOT . '/Models/Customer/ShoppingListModel.php';
 require_once APPROOT . '/Models/Customer/BudgetModel.php';
 require_once APPROOT . '/Models/Customer/ExpenseModel.php';
 require_once APPROOT . '/Models/Shared/RecommendationModel.php';
 
 class CartController extends Controller {
     private $cartModel;
+    private $lists;
     private $budgetModel;
     private $expenseModel;
     private $recommendationModel;
 
     public function __construct() {
-        $this->cartModel = new CartModel();
+        $db = (new Database())->getConnection();
+        $this->cartModel = new CartModel($db);
+        $this->lists = new ShoppingListModel($db);
         $this->budgetModel = new BudgetModel();
         $this->expenseModel = new ExpenseModel();
         $this->recommendationModel = new RecommendationModel();
@@ -79,6 +83,7 @@ class CartController extends Controller {
         unset($item);
 
         $data = [
+            'lists' => $this->lists->feed($userId, (int)$householdId),
             'cart_items'          => $cartDetails['items'] ?? [],
             'subtotal'            => $totalCartValue,
             'total_items'         => $cartDetails['total_items'] ?? 0,
@@ -205,6 +210,20 @@ class CartController extends Controller {
             Redirect::to('cart');
         }
         return $user;
+    }
+
+    public function savedList() {
+        $user = $this->requireCartPost();
+        try {
+            $message = $this->lists->change($user, (int)($_SESSION['household_id'] ?? 0), $_POST);
+            Flash::set('cart_flash', $message, 'success');
+        } catch (DomainException $e) {
+            Flash::set('cart_flash', $e->getMessage(), 'error');
+        } catch (PDOException $e) {
+            error_log('Saved list operation failed: ' . $e->getCode());
+            Flash::set('cart_flash', 'Could not update the list. Please try again.', 'error');
+        }
+        Redirect::to('customer/cart');
     }
 
     public function checkout() {
