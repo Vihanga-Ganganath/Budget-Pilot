@@ -354,95 +354,201 @@ class AdminController extends Controller
 
     public function settings()
     {
-        $this->requireAdmin();
+        $profile = $this->settingsAdmin();
+        $userId = (int) $_SESSION['user_id'];
+        if (empty($_SESSION['admin_settings_csrf'])) {
+            $_SESSION['admin_settings_csrf'] = bin2hex(random_bytes(32));
+        }
 
-        $userId  = (int) $_SESSION['user_id'];
-        $profile = $this->userModel->getAdminProfile($userId);
-        $avatar  = $this->userModel->getAvatarByUserId($userId);
+        $avatar = $this->userModel->getAvatarByUserId($userId);
+        $this->syncAdminAvatar($avatar);
 
         $data = [
             'profile'    => $profile,
-            'avatar'     => $avatar,
-            'flash'      => Flash::pull('admin_flash'),
-            'flash_type' => Flash::pull('admin_flash_type', 'success'),
+            'avatar_url' => $_SESSION['user_photo'],
+            'csrf'       => $_SESSION['admin_settings_csrf'],
+            'flash'      => Flash::pull('admin_settings_flash'),
+            'flash_type' => Flash::pull('admin_settings_flash_type', 'success'),
         ];
-
-
         $this->view('admin/admin_settings', $data);
     }
 
-    // ─── Avatar: Upload ───────────────────────────────────────────────────────
+    // Only the currently signed-in, active administrator can edit their settings.
+    private function settingsAdmin()
+    {
+        $this->requireAdmin();
+        $profile = $this->userModel->getAdminProfile((int) $_SESSION['user_id']);
+        if (!$profile || $profile->account_status !== 'active') {
+            $this->logout();
+        }
+        return $profile;
+    }
+
+    private function settingsPost()
+    {
+        $profile = $this->settingsAdmin();
+        $token = $_SESSION['admin_settings_csrf'] ?? '';
+        $submitted = $_POST['csrf'] ?? '';
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $token === '' ||
+            !is_string($submitted) || !hash_equals($token, $submitted)) {
+            http_response_code(403);
+            exit('Invalid request or security token. Please reopen Settings.');
+        }
+        return $profile;
+    }
+
+    private function settingsResult($message, $type = 'error')
+    {
+        Flash::set('admin_settings_flash', $message, $type);
+        Redirect::to('admin/settings');
+    }
+
+    public function updateProfile()
+    {
+        $profile = $this->settingsPost();
+        $userId = (int) $_SESSION['user_id'];
+        $name = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '';
+        $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+
+        if ($name === '' || mb_strlen($name) > 100) {
+            $this->settingsResult('Enter a full name of up to 100 characters.');
+        }
+        if (strlen($email) > 150 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->settingsResult('Enter a valid email address of up to 150 characters.');
+        }
+
+        // The email is also the admin login identifier. Verify the password before changing it.
+        if ($email !== $profile->email) {
+            $password = $_POST['profile_password'] ?? '';
+            $hash = $this->userModel->getAdminPasswordHash($userId);
+            if (!is_string($password) || !$hash || !password_verify($password, $hash)) {
+                $this->settingsResult('Enter your correct current password to change your email address.');
+            }
+        }
+
+        try {
+            // The database enforces uniqueness per role, not across all portals.
+            $this->userModel->updateAdminProfile($userId, $name, $email);
+        } catch (PDOException $e) {
+            if ($e->getCode() == '23000') {
+                $this->settingsResult('This email address is already used by another admin.');
+            }
+            error_log('Admin profile update failed: ' . $e->getMessage());
+            $this->settingsResult('Could not save your profile. Please try again.');
+        }
+
+        $_SESSION['user_name'] = $name;
+        $_SESSION['user_email'] = $email;
+        $this->settingsResult('Profile updated successfully.', 'success');
+    }
+
+    public function updatePassword()
+    {
+        $this->settingsPost();
+        $userId = (int) $_SESSION['user_id'];
+        $current = $_POST['current_password'] ?? '';
+        $new = $_POST['new_password'] ?? '';
+        $confirm = $_POST['confirm_password'] ?? '';
+        $hash = $this->userModel->getAdminPasswordHash($userId);
+
+        if (!is_string($current) || !$hash || !password_verify($current, $hash)) {
+            $this->settingsResult('Current password is incorrect.');
+        }
+        // PASSWORD_DEFAULT currently uses bcrypt, which accepts up to 72 bytes.
+        if (!is_string($new) || strlen($new) < 8 || strlen($new) > 72 || strpos($new, "\0") !== false) {
+            $this->settingsResult('New password must be at least 8 characters and no more than 72 bytes.');
+        }
+        if (!is_string($confirm) || $new !== $confirm) {
+            $this->settingsResult('New passwords do not match.');
+        }
+        if (password_verify($new, $hash)) {
+            $this->settingsResult('Choose a password different from your current password.');
+        }
+
+        try {
+            if (!$this->userModel->updateAdminPassword($userId, $hash, $new)) {
+                $this->settingsResult('Your password could not be updated. Please try again.');
+            }
+        } catch (PDOException $e) {
+            error_log('Admin password update failed: ' . $e->getMessage());
+            $this->settingsResult('Could not save your password. Please try again.');
+        }
+        session_regenerate_id(true);
+        $_SESSION['admin_settings_csrf'] = bin2hex(random_bytes(32));
+        $this->settingsResult('Password updated successfully.', 'success');
+    }
+
+    // Avatar: upload, replace, and delete only the signed-in admin's photo.
     public function uploadAvatar()
     {
-        $this->requireAdmin();
+        $this->settingsPost();
+        $file = $_FILES['avatar'] ?? null;
+        $userId = (int) $_SESSION['user_id'];
+        $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
 
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_FILES['avatar'])) {
-            Redirect::to('admin/settings');
+        if (!$file || $file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+            $this->settingsResult('Upload failed. Please choose an image and try again.');
+        }
+        if ($file['size'] > 2 * 1024 * 1024) {
+            $this->settingsResult('Image must be 2 MB or smaller.');
         }
 
-        $file    = $_FILES['avatar'];
-        $userId  = (int) $_SESSION['user_id'];
-        $allowed = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-        $maxSize = 3 * 1024 * 1024; // 3 MB
-
-        if ($file['error'] !== UPLOAD_ERR_OK) {
-            Flash::set('admin_flash', 'Upload failed. Please try again.', 'error');
-            Redirect::to('admin/settings');
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        $mime = $finfo ? finfo_file($finfo, $file['tmp_name']) : false;
+        if ($finfo) finfo_close($finfo);
+        if (!isset($extensions[$mime]) || !@getimagesize($file['tmp_name'])) {
+            $this->settingsResult('Only JPEG, PNG, GIF and WebP images are allowed.');
+        }
+        if (!is_dir(self::AVATAR_DIR) || !is_writable(self::AVATAR_DIR)) {
+            $this->settingsResult('Could not save the image. Check avatar folder permissions.');
         }
 
-        $finfo    = finfo_open(FILEINFO_MIME_TYPE);
-        $mimeType = finfo_file($finfo, $file['tmp_name']);
-        finfo_close($finfo);
-
-        if (!in_array($mimeType, $allowed)) {
-            Flash::set('admin_flash', 'Only JPEG, PNG, GIF and WebP images are allowed.', 'error');
-            Redirect::to('admin/settings');
-        }
-        if ($file['size'] > $maxSize) {
-            Flash::set('admin_flash', 'Image must be under 3 MB.', 'error');
-            Redirect::to('admin/settings');
-        }
-
-        $this->removeAvatarFile($this->userModel->getAvatarByUserId($userId));
-
-        // Build unique filename and save
-        $ext      = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        $filename = 'admin_' . $userId . '_' . time() . '.' . $ext;
+        $oldAvatar = $this->userModel->getAvatarByUserId($userId);
+        // Use the detected image type, never the extension from the uploaded filename.
+        $filename = 'admin_' . $userId . '_' . bin2hex(random_bytes(12)) . '.' . $extensions[$mime];
         $dest = self::AVATAR_DIR . $filename;
-
-        if (move_uploaded_file($file['tmp_name'], $dest)) {
-            $this->userModel->updateAdminAvatar($userId, $filename);
-            Flash::set('admin_flash', 'Profile picture updated successfully.', 'success');
-        } else {
-            Flash::set('admin_flash', 'Could not save the file. Check folder permissions.', 'error');
+        if (!move_uploaded_file($file['tmp_name'], $dest)) {
+            $this->settingsResult('Could not save the image. Please try again.');
         }
 
-        Redirect::to('admin/settings');
+        try {
+            $this->userModel->updateAdminAvatar($userId, $filename);
+        } catch (PDOException $e) {
+            $this->removeAvatarFile($filename);
+            error_log('Admin avatar update failed: ' . $e->getMessage());
+            $this->settingsResult('Could not save your profile picture. Please try again.');
+        }
+        $this->removeAvatarFile($oldAvatar);
+        $this->syncAdminAvatar($filename);
+        $this->settingsResult('Profile picture updated successfully.', 'success');
     }
 
-    // ─── Avatar: Delete ───────────────────────────────────────────────────────
     public function deleteAvatar()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            Redirect::to('admin/settings');
-        }
-
-        $this->requireAdmin();
-
-        $userId    = (int) $_SESSION['user_id'];
+        $this->settingsPost();
+        $userId = (int) $_SESSION['user_id'];
         $oldAvatar = $this->userModel->getAvatarByUserId($userId);
-
-        if ($oldAvatar) {
-            $this->removeAvatarFile($oldAvatar);
-            $this->userModel->clearAdminAvatar($userId);
-            Flash::set('admin_flash', 'Profile picture removed.', 'success');
-        } else {
-            Flash::set('admin_flash', 'No profile picture to remove.', 'warning');
+        if (!$oldAvatar) {
+            $this->settingsResult('No profile picture to remove.', 'warning');
         }
-
-        Redirect::to('admin/settings');
+        try {
+            $this->userModel->clearAdminAvatar($userId);
+        } catch (PDOException $e) {
+            error_log('Admin avatar removal failed: ' . $e->getMessage());
+            $this->settingsResult('Could not remove your profile picture. Please try again.');
+        }
+        $this->removeAvatarFile($oldAvatar);
+        $this->syncAdminAvatar(null);
+        $this->settingsResult('Profile picture removed.', 'success');
     }
 
+    private function syncAdminAvatar($filename): void
+    {
+        $_SESSION['user_photo'] = '';
+        if ($filename && basename($filename) === $filename && is_file(self::AVATAR_DIR . $filename)) {
+            $_SESSION['user_photo'] = URLROOT . '/public/assets/avatars/admin/' . rawurlencode($filename);
+        }
+    }
 
     private function removeAvatarFile($filename): void
     {
@@ -567,6 +673,8 @@ class AdminController extends Controller
                 $_SESSION['user_email'] = $loggedInUser['email'];
                 $_SESSION['user_name'] = $loggedInUser['name'];
                 $_SESSION['user_role'] = $loggedInUser['role'];
+                unset($_SESSION['admin_settings_csrf']);
+                $this->syncAdminAvatar($this->userModel->getAvatarByUserId((int) $loggedInUser['id']));
 
                 $data['success'] = 'Signed in successfully. Redirecting...';
                 Redirect::to('admin/dashboard');

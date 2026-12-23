@@ -94,13 +94,6 @@ $escape = static function ($value) {
             $tone = $isNotice ? 'admin' : ($record->type === 'budget_alert' ? 'warn' : 'info');
         ?>
             <li class="note note--<?php echo $tone; ?><?php echo $isUnread ? ' is-unread' : ''; ?>">
-                <span class="note__icon" aria-hidden="true">
-                    <?php if ($isNotice): ?>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l10 4V5L7 9H3z"/><path d="M7 15l2 5h3l-2-4M20 9l2-1M20 15l2 1"/></svg>
-                    <?php else: ?>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
-                    <?php endif; ?>
-                </span>
                 <div class="note__body">
                     <div class="note__head">
                         <div class="note__label">
