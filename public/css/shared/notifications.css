@@ -119,3 +119,5 @@
     .note__head { align-items: flex-start; flex-direction: column; gap: 5px; }
     .chip { padding: 7px 12px; }
 }
+
+.notification-read-form{margin-top:10px}.notification-read-form .btn{font-size:12px;padding:6px 10px}

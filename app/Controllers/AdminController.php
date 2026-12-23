@@ -221,6 +221,7 @@ class AdminController extends Controller
         $data = [
             'stats' => $model->stats(),
             'categories' => $model->categories(),
+            'duplicateCandidates' => $model->duplicateCandidates(),
             'filters' => ['q' => $search, 'status' => $status, 'category' => $category, 'incomplete' => $incomplete, 'sort' => $sort],
             'results' => $model->listing(...array_merge($filters, [max(1, (int)($_GET['page'] ?? 1))])),
             'flash' => Flash::pull('product_moderation_flash'),
@@ -258,6 +259,23 @@ class AdminController extends Controller
         Redirect::to('admin/products');
     }
 
+    public function deactivateDuplicateProduct()
+    {
+        $this->requireAdmin();
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['product_moderation_csrf']) || !hash_equals($_SESSION['product_moderation_csrf'], (string)($_POST['csrf'] ?? ''))) {
+            http_response_code(403); exit('Invalid request or security token.');
+        }
+        $id=filter_var($_POST['id'] ?? null,FILTER_VALIDATE_INT);
+        try {
+            if (!$id) throw new RuntimeException('Invalid product ID.');
+            $message=$this->model('AdminProductModeration')->deactivateDuplicate((int)$id);
+            Flash::set('product_moderation_flash',$message,'success');
+        } catch (Throwable $e) {
+            Flash::set('product_moderation_flash',$e->getMessage(),'error');
+        }
+        Redirect::to('admin/products');
+    }
+
     public function security()
     {
         $this->requireSecurityAdmin();
@@ -265,14 +283,14 @@ class AdminController extends Controller
             $audit = $this->model('SecurityAudit');
             $data = $audit->overview();
             foreach ($data['alerts'] as &$alert) {
-                $resolvedAt = $audit->resolved($alert['email'], $alert['role'], $alert['ip_address']);
+                $resolvedAt = $audit->resolved($alert['email'], $alert['role']);
                 $alert['resolved'] = $resolvedAt && strtotime($resolvedAt) >= strtotime($alert['last_attempt']);
             }
             unset($alert);
             $data['error'] = '';
         } catch (Throwable $e) {
             error_log('Security page: ' . $e->getMessage());
-            $data = ['error' => 'Security audit tables are not available. Import security_audit_migration.sql first.', 'failed' => 0, 'resets' => 0, 'sessions' => 0, 'alerts' => [], 'recent' => []];
+            $data = ['error' => 'Security audit tables are not available. Run database/upgrade_notifications.sql first.', 'failed' => 0, 'resets' => 0, 'sessions' => 0, 'alerts' => [], 'recent' => []];
         }
         $data['flash'] = Flash::pull('security_flash');
 
@@ -298,9 +316,8 @@ class AdminController extends Controller
         $this->securityPost();
         $email = trim($_POST['email'] ?? '');
         $role = trim($_POST['role'] ?? '');
-        $ip = trim($_POST['ip'] ?? '');
-        if ($email !== '' && in_array($role, ['admin', 'supplier', 'customer'], true) && filter_var($ip, FILTER_VALIDATE_IP)) {
-            $this->model('SecurityAudit')->resolve($email, $role, $ip, (int)$_SESSION['user_id']);
+        if ($email !== '' && in_array($role, ['admin', 'supplier', 'customer'], true)) {
+            $this->model('SecurityAudit')->resolve($email, $role, (int)$_SESSION['user_id']);
             Flash::set('security_flash', 'Alert marked as reviewed. New failures will appear again.');
         }
         Redirect::to('admin/security');
@@ -317,11 +334,11 @@ class AdminController extends Controller
         $this->requireSecurityAdmin();
         $rows = $this->model('SecurityAudit')->exportRows();
         $out = CsvExport::open('security-audit.csv', 'no-store');
-        fputcsv($out, ['Date and time', 'Email', 'Role', 'IP', 'Browser', 'Result']);
+        fputcsv($out, ['Date and time', 'Email', 'Role', 'Result']);
         foreach ($rows as $row) {
             $row = CsvExport::escapeCells($row, CsvExport::SECURITY_PREFIX);
             $row['successful'] = $row['successful'] ? 'Success' : 'Failed';
-            fputcsv($out, array_values($row));
+            fputcsv($out, [$row['attempted_at'], $row['email'], $row['role'], $row['successful']]);
         }
         fclose($out);
         exit();
@@ -443,6 +460,13 @@ class AdminController extends Controller
         if (!isset($_SESSION['user_id']) || ($_SESSION['user_role'] ?? '') !== 'admin') {
             Redirect::to('admin/login');
         }
+    }
+
+    public function notifications()
+    {
+        $this->requireAdmin();
+        require_once APPROOT . '/Libraries/NotificationCenter.php';
+        NotificationCenter::render($this,'admin',(int)$_SESSION['user_id']);
     }
 
     public function notices()

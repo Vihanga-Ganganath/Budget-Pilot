@@ -1,4 +1,5 @@
 <?php
+require_once APPROOT . '/Models/Shared/Notification.php';
 class SupplierPromotions {
     private $db;
 
@@ -120,6 +121,7 @@ class SupplierPromotions {
                 throw new RuntimeException('Select at least one product owned by this supplier.');
             }
             $this->db->commit();
+            $this->announceIfAvailable($promotionId, (int)$supplierId);
             return $promotionId;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
@@ -128,9 +130,27 @@ class SupplierPromotions {
         }
     }
 
+    private function announceIfAvailable(int $promotionId, int $supplierId): void {
+        try {
+            $stmt = $this->db->prepare("SELECT title FROM promotions WHERE id=? AND supplier_id=?
+                AND is_active=1 AND start_date<=NOW() AND end_date>=NOW()");
+            $stmt->execute([$promotionId,$supplierId]);
+            $title = $stmt->fetchColumn();
+            if ($title !== false) {
+                (new Notification($this->db))->notifyRole('customer','New promotion available: '.$title,
+                    'A supplier promotion is available in Budget Pilot. Visit the grocery section to view eligible products and offer details.',
+                    'promotion','promotion:'.$promotionId);
+            }
+        } catch (Throwable $e) { error_log('Promotion notification: '.$e->getMessage()); }
+    }
+
     public function updateSupplierPromotion($promotionId, $supplierId, array $data, array $productIds) {
         try {
             $this->db->beginTransaction();
+            $previous = $this->db->prepare("SELECT id FROM promotions WHERE id=? AND supplier_id=?
+                AND is_active=1 AND start_date<=NOW() AND end_date>=NOW() FOR UPDATE");
+            $previous->execute([(int)$promotionId,(int)$supplierId]);
+            $wasAvailable = (bool)$previous->fetchColumn();
             $stmt = $this->db->prepare(
                 "UPDATE promotions SET title = :title, description = :description,
                     discount_type = :discount_type,
@@ -159,6 +179,7 @@ class SupplierPromotions {
                 throw new RuntimeException('Select at least one product owned by this supplier.');
             }
             $this->db->commit();
+            if (!$wasAvailable) $this->announceIfAvailable((int)$promotionId,(int)$supplierId);
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
@@ -172,11 +193,13 @@ class SupplierPromotions {
             "UPDATE promotions SET is_active = :is_active
              WHERE id = :id AND supplier_id = :supplier_id"
         );
-        return $stmt->execute([
+        $ok = $stmt->execute([
             ':is_active' => (int)$isActive,
             ':id' => (int)$promotionId,
             ':supplier_id' => (int)$supplierId
         ]) && $stmt->rowCount() > 0;
+        if ($ok && $isActive) $this->announceIfAvailable((int)$promotionId,(int)$supplierId);
+        return $ok;
     }
 
     public function deleteSupplierPromotion($promotionId, $supplierId) {

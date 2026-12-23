@@ -29,7 +29,7 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
     <section class="dashboard-card security-card security-card-mb">
         <div class="security-card-header">
             <h3>Suspicious Login Failures</h3>
-            <p>Accounts/IPs with at least 3 failed attempts in the last 24 hours. Resolve means reviewed, not unblocked.</p>
+            <p>Email accounts with at least 3 failed attempts in the last 24 hours. Review means checked, not unblocked.</p>
         </div>
         <div class="security-table-wrap">
             <table class="security-table security-table-min-720">
@@ -37,7 +37,7 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
                     <tr>
                         <th>Latest attempt</th>
                         <th>Email / Portal</th>
-                        <th>IP address</th>
+                        
                         <th>Failures</th>
                         <th>Status</th>
                         <th>Action</th>
@@ -45,15 +45,15 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
                 </thead>
                 <tbody>
                     <?php if (empty($data['alerts'])): ?><tr>
-                            <td colspan="6" class="empty-msg">No suspicious login groups detected in the past 24 hours.</td>
+                            <td colspan="5" class="empty-msg">No suspicious login groups detected in the past 24 hours.</td>
                         </tr><?php endif; ?>
                     <?php foreach ($data['alerts'] as $alert): ?><tr>
                             <td><?= $esc($alert['last_attempt']) ?></td>
                             <td><?= $esc($alert['email']) ?><br><small><?= $esc($alert['role']) ?></small></td>
-                            <td><?= $esc($alert['ip_address']) ?></td>
+                            
                             <td><?= (int)$alert['attempts'] ?></td>
                             <td><span class="sec-badge <?= $alert['resolved'] ? 'is-ok' : 'is-warn' ?>"><?= $alert['resolved'] ? 'Reviewed' : 'Needs review' ?></span></td>
-                            <td><?php if (!$alert['resolved']): ?><form method="post" action="<?= URLROOT ?>/admin/resolveSecurityAlert"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="email" value="<?= $esc($alert['email']) ?>"><input type="hidden" name="role" value="<?= $esc($alert['role']) ?>"><input type="hidden" name="ip" value="<?= $esc($alert['ip_address']) ?>"><button type="submit" class="btn security-btn-review">Mark Reviewed</button></form><?php else: ?>—<?php endif; ?></td>
+                            <td><?php if (!$alert['resolved']): ?><form method="post" action="<?= URLROOT ?>/admin/resolveSecurityAlert"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="email" value="<?= $esc($alert['email']) ?>"><input type="hidden" name="role" value="<?= $esc($alert['role']) ?>"><button type="submit" class="btn security-btn-review">Mark Reviewed</button></form><?php else: ?>—<?php endif; ?></td>
                         </tr><?php endforeach; ?>
                 </tbody>
             </table>
@@ -71,19 +71,19 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
                         <th>Time</th>
                         <th>Email</th>
                         <th>Portal</th>
-                        <th>IP</th>
+                        
                         <th>Result</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($data['recent'])): ?><tr>
-                            <td colspan="5" class="empty-msg">No login activity has been recorded yet.</td>
+                            <td colspan="4" class="empty-msg">No login activity has been recorded yet.</td>
                         </tr><?php endif; ?>
                     <?php foreach ($data['recent'] as $entry): ?><tr>
                             <td><?= $esc($entry['attempted_at']) ?></td>
                             <td><?= $esc($entry['email']) ?></td>
                             <td><?= $esc($entry['role']) ?></td>
-                            <td><?= $esc($entry['ip_address']) ?></td>
+                            
                             <td><span class="sec-badge <?= $entry['successful'] ? 'is-ok' : 'is-fail' ?>"><?= $entry['successful'] ? 'Success' : 'Failed' ?></span></td>
                         </tr><?php endforeach; ?>
                 </tbody>

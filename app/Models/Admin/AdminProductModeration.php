@@ -1,4 +1,5 @@
 <?php
+require_once APPROOT . '/Models/Shared/Notification.php';
 class AdminProductModeration
 {
     private PDO $db;
@@ -57,11 +58,54 @@ class AdminProductModeration
         $params[':offset'] = ($page - 1) * $limit;
         return ['rows' => $this->execute($sql, $params)->fetchAll(PDO::FETCH_ASSOC), 'total' => $total, 'pages' => $pages, 'page' => $page];
     }
+    /** Return likely duplicate product pairs for admin review; no automatic deletion. */
+    public function duplicateCandidates(int $limit = 100): array
+    {
+        $limit = max(1, min(250, $limit));
+        $sql = "SELECT p1.id first_id,p2.id second_id,p1.name first_name,p2.name second_name,
+                       p1.brand first_brand,p2.brand second_brand,p1.size first_size,p2.size second_size,
+                       p1.price first_price,p2.price second_price,p1.status first_status,p2.status second_status,
+                       c.name category_name,u1.name first_supplier,u2.name second_supplier,
+                       p1.created_at first_created,p2.created_at second_created
+                FROM products p1
+                JOIN products p2 ON p1.id < p2.id
+                  AND LOWER(TRIM(p1.name)) = LOWER(TRIM(p2.name))
+                  AND p1.category_id = p2.category_id
+                  AND COALESCE(LOWER(TRIM(p1.brand)),'') = COALESCE(LOWER(TRIM(p2.brand)),'')
+                LEFT JOIN product_categories c ON c.id=p1.category_id
+                LEFT JOIN users u1 ON u1.id=p1.supplier_id
+                LEFT JOIN users u2 ON u2.id=p2.supplier_id
+                WHERE p1.status = 'Active' AND p2.status = 'Active'
+                ORDER BY p1.name,p1.id,p2.id LIMIT {$limit}";
+        return $this->db->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function deactivateDuplicate(int $id): string
+    {
+        $this->db->beginTransaction();
+        try {
+            $lookup = $this->db->prepare("SELECT supplier_id,name,status FROM products WHERE id=? FOR UPDATE");
+            $lookup->execute([$id]);
+            $product = $lookup->fetch(PDO::FETCH_ASSOC);
+            if (!$product || $product['status'] !== 'Active') throw new RuntimeException('Product not found or already inactive.');
+            // Only active listings can be deactivated by this moderation action.
+            $stmt = $this->db->prepare("UPDATE products SET status='Inactive' WHERE id=? AND status='Active'");
+            $stmt->execute([$id]);
+            $this->db->commit();
+            (new Notification($this->db))->notifyUser((int)$product['supplier_id'],'Product deactivated',
+                'Your product "'.$product['name'].'" has been deactivated by the administrator. Contact the admin team if you need assistance.');
+            return 'Product #' . $id . ' has been deactivated.';
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+    }
+
     public function moderate(int $id, string $action): string
     {
         $this->db->beginTransaction();
         try {
-            $stmt = $this->execute("SELECT id,name,description,admin_verification FROM products WHERE id=:id FOR UPDATE", [':id' => $id]);
+            $stmt = $this->execute("SELECT id,name,description,admin_verification,supplier_id FROM products WHERE id=:id FOR UPDATE", [':id' => $id]);
             $p = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$p) throw new RuntimeException('Product not found.');
             if ($p['admin_verification'] !== 'Pending') throw new RuntimeException('Only pending products can be moderated.');
@@ -71,6 +115,12 @@ class AdminProductModeration
             }
             $status = $action === 'approve' ? 'Approved' : 'Rejected';
             $this->execute("UPDATE products SET admin_verification=:status WHERE id=:id", [':status' => $status, ':id' => $id]);
+            try {
+                $title = 'Product ' . strtolower($status);
+                $message = 'Your product "' . $p['name'] . '" has been ' . strtolower($status) . ' by the admin team.';
+                $notice = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) VALUES (?, ?, ?, 'system', 0, NOW())");
+                $notice->execute([(int)$p['supplier_id'],$title,$message]);
+            } catch (Throwable $e) { error_log('Product moderation notification failed: '.$e->getMessage()); }
             $this->db->commit();
             return 'Product ' . $status . ' successfully.';
         } catch (Throwable $e) {

@@ -535,33 +535,12 @@ class CustomerController extends Controller {
     public function analytics()              { $this->requireCustomer(); $this->view('customer/analytics'); }
     public function notifications() {
         $this->requireCustomer();
-        $userId = (int) $_SESSION['user_id'];
-        $notificationModel = $this->model('Notification');
-
-        if (empty($_SESSION['notification_csrf_token'])) {
-            $_SESSION['notification_csrf_token'] = bin2hex(random_bytes(32));
+        $userId = (int)$_SESSION['user_id'];
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+            $this->budgetModel->checkEarlyReminders($userId);
         }
-
-        // Only the signed-in customer's personal alerts can be marked as read.
-        // Admin notices are shared announcements and remain visible until expiry.
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $token = $_POST['csrf_token'] ?? '';
-            if (!is_string($token) || !hash_equals($_SESSION['notification_csrf_token'], $token)) {
-                Flash::set('notification_flash', 'Invalid request. Please try again.', 'error');
-            } elseif (($_POST['action'] ?? '') === 'mark_all_read') {
-                $ok = $notificationModel->markAllAsRead($userId);
-                Flash::set('notification_flash', $ok ? 'All personal alerts marked as read.' : 'Could not mark alerts as read.', $ok ? 'success' : 'error');
-            }
-            Redirect::to('customer/notifications');
-        }
-
-        $this->view('customer/notifications', [
-            'notices' => $this->model('Notice')->getActiveForAudience('customer', null),
-            'notifications' => $notificationModel->getForUser($userId),
-            'csrfToken' => $_SESSION['notification_csrf_token'],
-            'flash' => Flash::pull('notification_flash'),
-            'flash_type' => Flash::pull('notification_flash_type')
-        ]);
+        require_once APPROOT . '/Libraries/NotificationCenter.php';
+        NotificationCenter::render($this,'customer',$userId);
     }
     public function product()                { $this->requireCustomer(); $this->view('customer/product'); }
 }

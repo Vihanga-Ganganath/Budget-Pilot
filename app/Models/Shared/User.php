@@ -1,4 +1,5 @@
 <?php
+require_once APPROOT . '/Models/Shared/Notification.php';
 class User {
     private $db;
 
@@ -118,8 +119,14 @@ class User {
     }
 
     public function updateManagedUser($id,$status) {
-        $stmt=$this->db->prepare('UPDATE users SET account_status=? WHERE id=?');
-        return $stmt->execute([$status,$id]);
+        // Only send a notification when the stored status actually changes.
+        $stmt=$this->db->prepare('UPDATE users SET account_status=? WHERE id=? AND account_status<>?');
+        $ok = $stmt->execute([$status,$id,$status]);
+        if ($ok && $stmt->rowCount() > 0) {
+            (new Notification($this->db))->notifyUser((int)$id, 'Account status changed',
+                'Your Budget Pilot account status has been changed to '.strtoupper($status).'. Contact the administrator if you need assistance.');
+        }
+        return $ok;
     }
 
     public function deleteManagedUser($id) {
@@ -220,6 +227,9 @@ class User {
             $stmt2->execute();
 
             $this->db->commit();
+            (new Notification($this->db))->notifyRole('admin','New supplier registration',
+                'A new supplier application from '.$data['company_name'].' is awaiting review in Supplier Approvals.',
+                'system','supplier-registration:'.(int)$userId);
             return true;
 
         } catch (PDOException $e) {
@@ -304,7 +314,15 @@ class User {
         $stmt2->bindParam(':id',  $id, PDO::PARAM_INT);
         $stmt2->execute();
 
+        if ($stmt->rowCount() > 0) {
+            try {
+                $title = $status === 'active' ? 'Supplier account approved' : 'Supplier account status updated';
+                $message = $status === 'active' ? 'Your supplier account has been approved. You can now access supplier features.' : 'Your supplier account has been rejected or suspended. Please contact the administrator for details.';
+                $notice = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) VALUES (?, ?, ?, 'system', 0, NOW())");
+                $notice->execute([(int)$id,$title,$message]);
+            } catch (Throwable $e) { error_log('Supplier status notification failed: '.$e->getMessage()); }
+        }
         return $stmt->rowCount() > 0;
     }
 }
-?>
+?>

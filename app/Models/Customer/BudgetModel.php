@@ -478,8 +478,16 @@ class BudgetModel {
             $amount = $_POST['loan_amount'][$budgetId] ?? null;
             if (!is_string($amount)) return false;
             try {
-                return (bool)$this->loans()->save($userId, $householdId, $budgetId,
+                $saved = (bool)$this->loans()->save($userId, $householdId, $budgetId,
                     ['loan_id' => (string)$budget['loan_id'], 'amount_paid' => $amount]);
+                if ($saved) {
+                    $loanName = !empty($budget['custom_name']) ? $budget['custom_name'] : ($budget['category_name'] ?: 'Loan');
+                    try {
+                        $notice = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) VALUES (?, 'Loan payment recorded', ?, 'budget_alert', 0, NOW())");
+                        $notice->execute([$userId, 'Your payment for ' . $loanName . ' was successfully recorded.']);
+                    } catch (Throwable $notificationError) { error_log('Loan payment notification failed: '.$notificationError->getMessage()); }
+                }
+                return $saved;
             } catch (DomainException $e) {
                 return false;
             }
@@ -512,6 +520,11 @@ class BudgetModel {
             $up->execute([$budgetId]);
         }
 
+        try {
+            $paymentName = !empty($customName) ? $customName : $catName;
+            $notice = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) VALUES (?, ?, ?, 'budget_alert', 0, NOW())");
+            $notice->execute([$userId, 'Payment recorded', 'Your payment for ' . $paymentName . ' was successfully recorded.']);
+        } catch (Throwable $e) { error_log('Payment notification failed: '.$e->getMessage()); }
         return true;
     }
 
@@ -529,86 +542,16 @@ class BudgetModel {
         return $count;
     }
 
-    /**
-     * Early reminder logic: Check if current date is between 1st and 7th of the month.
-     * Inserts reminder notifications for unpaid fixed budgets with upcoming due dates.
-     */
+    /** Create reminders for unpaid fixed payments due in the next seven calendar days. */
     public function checkEarlyReminders($userId, $month = null, $year = null, $force = false) {
-        $userId = (int)$userId;
-        if ($userId <= 0) return [];
-
-        $day = (int)date('j');
-        // Check if current date is between 1st and 7th of the month
-        if (!$force && ($day < 1 || $day > 7)) {
+        if ((int)$userId <= 0) return [];
+        require_once APPROOT . '/Models/Customer/PaymentReminder.php';
+        try {
+            return (new PaymentReminder($this->db))->generate((int)$userId);
+        } catch (Throwable $e) {
+            error_log('Payment reminders: '.$e->getMessage());
             return [];
         }
-
-        $period = BudgetHelper::normalizePeriodAndHousehold($this->db, $userId, $month, $year);
-        $monthStr = $period['month_str'];
-        $householdId = $period['household_id'];
-
-        // Fetch unpaid fixed budgets for this month
-        $stmt = $this->db->prepare("
-            SELECT b.id, b.household_id, b.user_id, b.category_id, b.category, 
-                   b.custom_name, b.amount, b.due_date, b.penalty_rate, 
-                   b.category_name
-            FROM view_budget_category_details b
-            WHERE ((b.user_id = :user_id) OR (b.household_id IS NOT NULL AND b.household_id = :household_id))
-              AND b.is_paid = 0
-              AND b.due_date IS NOT NULL
-              AND DATE_FORMAT(b.budget_month, '%Y-%m') = :month_str
-              AND (LOWER(b.category_name) IN ('rent', 'loan', 'tuition'))
-            ORDER BY b.due_date ASC
-        ");
-        $stmt->execute([
-            ':user_id'      => $userId,
-            ':household_id' => $householdId,
-            ':month_str'    => $monthStr
-        ]);
-        $unpaidBudgets = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $sentReminders = [];
-
-        foreach ($unpaidBudgets as $b) {
-            $displayName = !empty($b['custom_name']) ? $b['custom_name'] : $b['category_name'];
-            $dueDateFormatted = date('M j, Y', strtotime($b['due_date']));
-            $penaltyRate = number_format((float)$b['penalty_rate'], 2);
-            $targetUserId = !empty($b['user_id']) ? (int)$b['user_id'] : $userId;
-
-            $title = "Payment Reminder: " . $displayName;
-            if (strtolower(trim($b['category_name'])) === 'loan' && (float)$b['penalty_rate'] > 0) {
-                $message = "Reminder: You have an upcoming payment for {$displayName} due on {$dueDateFormatted}. Pay on time to avoid a one-time late fee of {$penaltyRate}% on this installment.";
-            } else {
-                $message = "Reminder: You have an upcoming payment for {$displayName} due on {$dueDateFormatted}.";
-            }
-
-            // Check if already notified this month to avoid duplicates
-            $chk = $this->db->prepare("
-                SELECT COUNT(*) FROM notifications 
-                WHERE user_id = :uid 
-                  AND type = 'budget_alert' 
-                  AND title = :title 
-                  AND DATE_FORMAT(created_at, '%Y-%m') = :month_str
-            ");
-            $chk->execute([
-                ':uid'       => $targetUserId,
-                ':title'     => $title,
-                ':month_str' => $monthStr
-            ]);
-            $alreadyNotified = (int)$chk->fetchColumn();
-
-            if ($alreadyNotified === 0 && BudgetHelper::insertBudgetNotification(
-                $this->db, $targetUserId, $title, $message, 'checkEarlyReminders notification insert error'
-            )) {
-                $sentReminders[] = [
-                    'budget_id' => $b['id'],
-                    'title'     => $title,
-                    'message'   => $message
-                ];
-            }
-        }
-
-        return $sentReminders;
     }
 
     /**
