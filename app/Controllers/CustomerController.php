@@ -532,7 +532,14 @@ class CustomerController extends Controller {
         return $this->cartController()->swap();
     }
 
-    public function analytics()              { $this->requireCustomer(); $this->view('customer/analytics'); }
+    public function analytics() {
+        $this->requireCustomer();
+        require_once APPROOT . '/Models/Customer/AnalyticsService.php';
+        $household = (int)$this->householdModel->getHouseholdId($_SESSION['user_id']);
+        $period = $_GET['period'] ?? 'monthly';
+        $report = new AnalyticsService((new Database())->getConnection());
+        $this->view('customer/analytics', $report->pageData($household, is_string($period) ? $period : 'monthly'));
+    }
     public function notifications() {
         $this->requireCustomer();
         $userId = (int)$_SESSION['user_id'];
