@@ -132,6 +132,6 @@
 
 
 
-.notification-icon-link{position:relative}.topbar-notification-count{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#dc2626;color:#fff;font-size:10px;font-weight:700;line-height:17px;text-align:center;border:2px solid #fff}
+.notification-icon-link{position:relative}.topbar-notification-count{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:transparent;color:#dc2626;font-size:10px;font-weight:700;line-height:17px;text-align:center;border:2px solid transparent}
 
 .topbar-notification-count[hidden] { display: none !important; }
