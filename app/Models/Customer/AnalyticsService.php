@@ -1,4 +1,5 @@
 <?php
+require_once APPROOT . '/Models/Customer/IncomeModel.php';
 final class AnalyticsService {
     private PDO $db;
 
@@ -46,21 +47,17 @@ final class AnalyticsService {
                     AND t.type IN ('income','expense')
                 GROUP BY t.transaction_date, t.type, t.category_id, c.name", [$household, $from, $tomorrow]);
 
-            // Primary income is monthly. A profile is a fallback for this month only.
+            // Income is monthly and belongs to the household saved on each record,
+            // so it does not move when a person changes household.
+            (new IncomeModel($this->db))->fillHousehold($household, $today);
             $income = $this->rows("SELECT i.year, i.month, SUM(i.amount) AS amount
-                FROM incomes i JOIN users u ON u.id = i.user_id
-                WHERE u.household_id = ? AND i.year * 100 + i.month BETWEEN CAST(? AS SIGNED) AND CAST(? AS SIGNED)
+                FROM incomes i
+                WHERE i.household_id = ? AND i.year * 100 + i.month BETWEEN CAST(? AS SIGNED) AND CAST(? AS SIGNED)
                 GROUP BY i.year, i.month", [$household, (int)str_replace('-', '', substr($from, 0, 7)), (int)$today->format('Ym')]);
             foreach ($income as $row) {
                 $flows[] = ['day_key' => sprintf('%04d-%02d-01', $row['year'], $row['month']),
                     'type' => 'income', 'amount' => $row['amount']];
             }
-            $fallback = $this->rows("SELECT COALESCE(SUM(p.monthly_income),0) AS amount
-                FROM users u JOIN user_profiles p ON p.user_id = u.id WHERE u.household_id = ?
-                AND NOT EXISTS (SELECT 1 FROM incomes i WHERE i.user_id = u.id AND i.year = ? AND i.month = ?)",
-                [$household, $today->format('Y'), $today->format('n')]);
-            $flows[] = ['day_key' => $current, 'type' => 'income', 'amount' => $fallback[0]['amount']];
-
             $plans = $this->rows("SELECT b.category_id, COALESCE(c.name, MAX(b.category), 'Other') AS category,
                     SUM(b.amount) AS planned
                 FROM budgets b LEFT JOIN transaction_categories c ON c.id = b.category_id

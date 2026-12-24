@@ -22,10 +22,9 @@ class CartController extends Controller {
     }
 
     public function index() {
-        CustomerSession::requireCustomer();
+        $householdId = $this->requireShopper();
 
         $userId = (int)$_SESSION['user_id'];
-        $householdId = $_SESSION['household_id'] ?? null;
         $currentMonth = date('Y-m-01');
 
         // 1. Fetch user's active cart details and live cart value from CartModel (JOIN with products)
@@ -201,7 +200,18 @@ class CartController extends Controller {
         Redirect::to('cart');
     }
 
+    // The cart is for the head and members. Viewers can browse products only.
+    private function requireShopper(): int {
+        $household = CustomerSession::requireHousehold();
+        if (!CustomerSession::canSpend()) {
+            Flash::set('cart_flash', 'You have view-only access, so you cannot use the cart.', 'error');
+            Redirect::to('customer/grocery');
+        }
+        return $household;
+    }
+
     private function requireCartPost(): int {
+        $this->requireShopper();
         $user = CustomerSession::requireCustomer();
         if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['cart_csrf'])
             || !is_string($_POST['cart_csrf'] ?? null)

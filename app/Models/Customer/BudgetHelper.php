@@ -21,7 +21,8 @@ final class BudgetHelper {
         }
 
         return [
-            'household_id' => (int)$householdId,
+            // Null means the user has no household. Callers must stop, never guess one.
+            'household_id' => $householdId ? (int)$householdId : null,
             'month_str'    => $monthStr,
             'month_start'  => $monthStr . '-01',
         ];
@@ -63,10 +64,9 @@ final class BudgetHelper {
         return [(int)$categoryId, $categoryName];
     }
 
-    public static function findExistingBudgetId(PDO $db, int $householdId, int $userId, ?int $categoryId, string $budgetMonth, ?string $customName = null): ?int {
+    public static function findExistingBudgetId(PDO $db, int $householdId, ?int $categoryId, string $budgetMonth, ?string $customName = null): ?int {
         $params = [
             ':household_id' => $householdId,
-            ':user_id'      => $userId,
             ':category_id'  => $categoryId,
             ':budget_month' => $budgetMonth,
         ];
@@ -78,7 +78,7 @@ final class BudgetHelper {
 
         $stmt = $db->prepare("
             SELECT id FROM budgets
-            WHERE (household_id = :household_id OR user_id = :user_id)
+            WHERE household_id = :household_id
               AND category_id = :category_id
               AND $nameCondition
               AND budget_month = :budget_month

@@ -1,7 +1,8 @@
 <?php
+require_once APPROOT . '/Models/Customer/IncomeModel.php';
 /*
  * CustomerSettings model - the logged-in customer's own profile and password.
- * Tables used: users, user_profiles
+ * Tables used: users, user_profiles, incomes
  */
 class CustomerSettings {
     private $db;
@@ -24,7 +25,21 @@ class CustomerSettings {
     }
 
     // Saves the edited profile. $p = name, email, nic, age, gender, income, savings, currency, photo
+    // The profile and this month's income record are saved together. Earlier months stay as they are.
     public function updateProfile($userId, $p) {
+        $this->db->beginTransaction();
+        try {
+            $this->saveProfile($userId, $p);
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    private function saveProfile($userId, $p) {
+        (new IncomeModel($this->db))->saveIncome($userId, 'Primary Income', $p['income']);
+
         $stmt = $this->db->prepare("UPDATE users SET name = ?, email = ?, nic = ?, age = ?, gender = ? WHERE id = ?");
         $stmt->execute([$p['name'], $p['email'], $p['nic'], $p['age'], $p['gender'], $userId]);
 

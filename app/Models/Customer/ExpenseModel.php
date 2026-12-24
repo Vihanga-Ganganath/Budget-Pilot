@@ -165,6 +165,7 @@ class ExpenseModel {
         $amount = max(0.00, (float)$amount);
         $date = !empty($date) && strtotime($date) ? date('Y-m-d', strtotime($date)) : date('Y-m-d');
         $householdId = $this->resolveHouseholdId($userId, $householdId);
+        if (!$householdId) return false; // an expense always belongs to a household
         $description = trim((string)$description);
         $cleanCustomName = !empty($customName) ? trim((string)$customName) : null;
 
@@ -244,6 +245,7 @@ class ExpenseModel {
     public function getTotalExpensesByCategory($userId, $category, $month = null, $householdId = null) {
         $userId = (int)$userId;
         $householdId = $this->resolveHouseholdId($userId, $householdId);
+        if (!$householdId) return 0.00;
 
         if (empty($month)) {
             $month = date('Y-m');
@@ -258,10 +260,7 @@ class ExpenseModel {
         $query = "
             SELECT COALESCE(SUM(amount), 0.00) AS total 
             FROM expenses 
-            WHERE (
-                user_id = :user_id 
-                OR household_id = :household_id
-            )
+            WHERE household_id = :household_id
             AND (
                 category_id = :category_id
                 OR (:category_name != '' AND (category = :category_exact OR category LIKE :category_like))
@@ -270,7 +269,6 @@ class ExpenseModel {
         ";
 
         $stmt = $this->db->prepare($query);
-        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
         $stmt->bindValue(':household_id', $householdId, PDO::PARAM_INT);
         $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
         $stmt->bindValue(':category_name', $categoryName, PDO::PARAM_STR);
@@ -287,7 +285,7 @@ class ExpenseModel {
                 SELECT COALESCE(SUM(t.amount), 0.00) AS total
                 FROM transactions t
                 LEFT JOIN transaction_categories tc ON t.category_id = tc.id
-                WHERE (t.user_id = :user_id OR t.household_id = :household_id)
+                WHERE t.household_id = :household_id
                   AND t.type = 'expense'
                   AND DATE_FORMAT(t.transaction_date, '%Y-%m') = :month
                   AND (
@@ -296,7 +294,6 @@ class ExpenseModel {
                   )
             ";
             $txStmt = $this->db->prepare($txQuery);
-            $txStmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
             $txStmt->bindValue(':household_id', $householdId, PDO::PARAM_INT);
             $txStmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
             $txStmt->bindValue(':category_name', $categoryName, PDO::PARAM_STR);

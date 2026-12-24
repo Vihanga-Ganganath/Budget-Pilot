@@ -31,7 +31,7 @@ class BudgetModel {
      *
      * @param int $userId
      * @param int|null $householdId
-     * @return int|null
+     * @return int|null Null when the user has no household
      */
     private function resolveHouseholdId($userId, $householdId = null) {
         if (!empty($householdId)) {
@@ -276,6 +276,7 @@ class BudgetModel {
 
         $period = BudgetHelper::normalizePeriodAndHousehold($this->db, $userId, $month, $year);
         $householdId = $period['household_id'];
+        if (!$householdId) return false;
         // The legacy date overload stores a supplied day verbatim.
         $budgetMonth = is_string($month) && strlen($month) === 10 && substr($month, 0, 7) === $period['month_str']
             ? $month : $period['month_start'];
@@ -307,7 +308,7 @@ class BudgetModel {
                     category_id = :category_id,
                     category = :category_name,
                     updated_at = NOW()
-                WHERE id = :id AND (household_id = :household_id OR user_id = :user_id)
+                WHERE id = :id AND household_id = :household_id
             ");
             return $upStmt->execute([
                 ':amount'          => $amount,
@@ -318,13 +319,12 @@ class BudgetModel {
                 ':category_id'     => $categoryId,
                 ':category_name'   => $categoryName,
                 ':id'              => (int)$budgetId,
-                ':household_id'    => $householdId,
-                ':user_id'         => $userId
+                ':household_id'    => $householdId
             ]);
         }
 
         $existingId = BudgetHelper::findExistingBudgetId(
-            $this->db, $householdId, $userId, $categoryId, $budgetMonth, $cleanCustomName
+            $this->db, $householdId, $categoryId, $budgetMonth, $cleanCustomName
         );
 
         if ($existingId) {
@@ -417,6 +417,7 @@ class BudgetModel {
         $period = BudgetHelper::normalizePeriodAndHousehold($this->db, $userId, $month, $year, $householdId);
         $monthStr = $period['month_str'];
         $householdId = $period['household_id'];
+        if (!$householdId) return [];
 
         $stmt = $this->db->prepare("
             SELECT b.id, b.household_id, b.user_id, b.category_id, b.category, 
@@ -427,7 +428,7 @@ class BudgetModel {
             FROM view_budget_category_details b
             JOIN budgets raw ON raw.id = b.id
             LEFT JOIN loans l ON l.id = raw.loan_id AND l.household_id = b.household_id
-            WHERE ((b.user_id = :user_id) OR (b.household_id IS NOT NULL AND b.household_id = :household_id))
+            WHERE b.household_id = :household_id
               AND b.is_paid = 0
               AND b.amount > 0
               AND DATE_FORMAT(b.budget_month, '%Y-%m') = :month_str
@@ -435,7 +436,6 @@ class BudgetModel {
             ORDER BY b.due_date ASC, b.id ASC
         ");
         $stmt->execute([
-            ':user_id'      => $userId,
             ':household_id' => $householdId,
             ':month_str'    => $monthStr
         ]);
@@ -451,26 +451,29 @@ class BudgetModel {
 
     /**
      * One-click action: mark a single budget as paid, automatically creating the expense record.
+     * Loans are paid only when $allowLoans is true (the household head).
      */
-    public function markBudgetAsPaid($budgetId, $userId, $householdId = null) {
+    public function markBudgetAsPaid($budgetId, $userId, $householdId = null, $allowLoans = false) {
         $budgetId = (int)$budgetId;
         $userId = (int)$userId;
         $householdId = $this->resolveHouseholdId($userId, $householdId);
+        if (!$householdId) return false;
 
         $stmt = $this->db->prepare("
             SELECT b.*, raw.penalty_amount, raw.loan_id
             FROM view_budget_category_details b JOIN budgets raw ON raw.id = b.id
-            WHERE b.id = :id AND ((b.user_id = :user_id) OR (b.household_id IS NOT NULL AND b.household_id = :household_id))
+            WHERE b.id = :id AND b.household_id = :household_id
             LIMIT 1
         ");
         $stmt->execute([
             ':id'           => $budgetId,
-            ':user_id'      => $userId,
             ':household_id' => $householdId
         ]);
         $budget = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$budget || $budget['is_paid']) return false;
+        $isLoan = $budget['loan_id'] || strtolower(trim($budget['category_name'] ?? '')) === 'loan';
+        if ($isLoan && !$allowLoans) return false;
         if ($budget['loan_id']) {
             if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_SESSION['loan_csrf'])
                 || !is_string($_POST['loan_csrf'] ?? null)
@@ -531,11 +534,11 @@ class BudgetModel {
     /**
      * One-click action: mark ALL pending fixed budgets as paid.
      */
-    public function markAllBudgetsAsPaid($userId, $householdId = null, $month = null, $year = null) {
+    public function markAllBudgetsAsPaid($userId, $householdId = null, $month = null, $year = null, $allowLoans = false) {
         $pending = $this->getPendingFixedBudgets($userId, $householdId, $month, $year);
         $count = 0;
         foreach ($pending as $b) {
-            if ($this->markBudgetAsPaid($b['id'], $userId, $householdId)) {
+            if ($this->markBudgetAsPaid($b['id'], $userId, $householdId, $allowLoans)) {
                 $count++;
             }
         }
@@ -569,6 +572,7 @@ class BudgetModel {
         $period = BudgetHelper::normalizePeriodAndHousehold($this->db, $user_id, $month, $year);
         $monthStr = $period['month_str'];
         $householdId = $period['household_id'];
+        if (!$householdId) return [];
         $today = LoanSchedule::today();
 
         // Refresh unpaid loans even after the first notice. Previous fees are
@@ -580,14 +584,13 @@ class BudgetModel {
             FROM view_budget_category_details b
             JOIN budgets raw ON raw.id = b.id
             LEFT JOIN loans l ON l.id = raw.loan_id AND l.household_id = b.household_id
-            WHERE (b.user_id = :user_id OR b.household_id = :household_id)
+            WHERE b.household_id = :household_id
               AND (b.due_date < :today OR b.penalty_applied = 1)
               AND b.is_paid = 0
               AND DATE_FORMAT(b.budget_month, '%Y-%m') = :month_str
               AND LOWER(b.category_name) = 'loan'
         ");
         $stmt->execute([
-            ':user_id'      => $user_id,
             ':household_id' => $householdId,
             ':today'        => $today,
             ':month_str'    => $monthStr
@@ -628,7 +631,11 @@ class BudgetModel {
 
             // Notify only when the installment first becomes overdue.
             if (!$upStmt->rowCount() || !$overdue || $b['penalty_applied']) continue;
-            $targetUserId = !empty($b['user_id']) ? (int)$b['user_id'] : $user_id;
+            // The person who made the budget may have left this household since.
+            $targetUserId = (int)($b['user_id'] ?? 0);
+            if (!$targetUserId || (new Household($this->db))->getHouseholdId($targetUserId) !== $householdId) {
+                $targetUserId = $user_id;
+            }
             $title = "Overdue Alert: {$catName} Payment Past Due";
             $message = "Your payment for {$catName} was due on {$dueDateFormatted}. "
                 . "One-time late fee: {$penaltyRate}% of the installment. As of {$today}, "
@@ -670,6 +677,7 @@ class BudgetModel {
         $period = BudgetHelper::normalizePeriodAndHousehold($this->db, $userId, $month, $year);
         $budgetMonth = $period['month_str'];
         $householdId = $period['household_id'];
+        if (!$householdId) return null;
 
         $categoryId = is_numeric($category) ? (int)$category : null;
         $categoryName = is_numeric($category) ? '' : trim((string)$category);
@@ -678,7 +686,7 @@ class BudgetModel {
             SELECT id, household_id, user_id, category_id, category, custom_name, amount, 
                    due_date, penalty_rate, duration_months, penalty_applied, is_paid, budget_month
             FROM budgets 
-            WHERE ((household_id IS NOT NULL AND household_id = :household_id) OR user_id = :user_id)
+            WHERE household_id = :household_id
               AND (
                   category_id = :category_id
                   OR (:category_name != '' AND (category = :category_exact OR category LIKE :category_like))
@@ -688,7 +696,6 @@ class BudgetModel {
             LIMIT 1
         ");
         $stmt->bindValue(':household_id', $householdId, PDO::PARAM_INT);
-        $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
         $stmt->bindValue(':category_id', $categoryId, PDO::PARAM_INT);
         $stmt->bindValue(':category_name', $categoryName, PDO::PARAM_STR);
         $stmt->bindValue(':category_exact', $categoryName, PDO::PARAM_STR);
@@ -719,18 +726,18 @@ class BudgetModel {
 
         $monthStr = !empty($date) ? date('Y-m', strtotime($date)) : date('Y-m');
         $householdId = $this->resolveHouseholdId($userId, $householdId);
+        if (!$householdId) return false;
 
         // Fetch current budget row
         $bStmt = $this->db->prepare("
             SELECT id, amount, is_paid, loan_id 
             FROM budgets 
-            WHERE (user_id = :user_id OR (household_id IS NOT NULL AND household_id = :household_id))
+            WHERE household_id = :household_id
               AND category_id = :category_id
               AND DATE_FORMAT(budget_month, '%Y-%m') = :month_str
             ORDER BY id DESC LIMIT 1
         ");
         $bStmt->execute([
-            ':user_id'     => (int)$userId,
             ':household_id'=> (int)$householdId,
             ':category_id' => (int)$categoryId,
             ':month_str'   => $monthStr
@@ -744,13 +751,12 @@ class BudgetModel {
         $spentStmt = $this->db->prepare("
             SELECT COALESCE(SUM(amount), 0.00) 
             FROM transactions 
-            WHERE (user_id = :user_id OR household_id = :household_id)
+            WHERE household_id = :household_id
               AND category_id = :category_id 
               AND type = 'expense'
               AND DATE_FORMAT(transaction_date, '%Y-%m') = :month_str
         ");
         $spentStmt->execute([
-            ':user_id'     => (int)$userId,
             ':household_id'=> (int)$householdId,
             ':category_id' => (int)$categoryId,
             ':month_str'   => $monthStr
@@ -760,12 +766,11 @@ class BudgetModel {
         $expStmt = $this->db->prepare("
             SELECT COALESCE(SUM(amount), 0.00) 
             FROM expenses 
-            WHERE (user_id = :user_id OR household_id = :household_id)
+            WHERE household_id = :household_id
               AND (category_id = :category_id OR category LIKE :cat_like)
               AND DATE_FORMAT(expense_date, '%Y-%m') = :month_str
         ");
         $expStmt->execute([
-            ':user_id'     => (int)$userId,
             ':household_id'=> (int)$householdId,
             ':category_id' => (int)$categoryId,
             ':cat_like'    => '%' . $catName . '%',
