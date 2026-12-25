@@ -1,6 +1,5 @@
 <?php $pageCss = 'customer/budgets'; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
-$_SESSION['history_csrf'] ??= bin2hex(random_bytes(32));
 $isHead = !empty($data['is_head']);
 $ro     = $isHead ? '' : 'disabled'; // family members can only look
 $left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);

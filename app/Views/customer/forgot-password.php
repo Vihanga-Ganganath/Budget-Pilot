@@ -1,84 +1,84 @@
-<?php $step = $data['step']; // email -> pin (only if two-factor is on) -> password ?>
-<!DOCTYPE html>
+<?php
+$escape = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$step = $data['step'];
+$role = $data['role'];
+$action = $escape(URLROOT . '/' . $data['path']);
+$login = $escape(URLROOT . '/' . $role . '/login');
+$titles = [
+    'email' => 'Forgot password?',
+    'verify' => 'Verify your email',
+    'code' => 'Check your email',
+    'password' => 'Choose a new password'
+];
+?>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Forgot Password - Budget Pilot</title>
-    <link rel="icon" type="image/png" href="<?php echo URLROOT; ?>/public/assets/logos/favicon.png?v=2">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?php echo URLROOT; ?>/public/css/shared/common.css?v=<?php echo @filemtime(APPROOT . '/../public/css/shared/common.css'); ?>">
-    <link rel="stylesheet" href="<?php echo URLROOT; ?>/public/css/shared/login.css?v=<?php echo @filemtime(APPROOT . '/../public/css/shared/login.css'); ?>">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= $titles[$step] ?> - Budget Pilot</title>
+    <link rel="icon" href="<?= URLROOT ?>/public/assets/logos/favicon.png">
+    <link rel="stylesheet" href="<?= URLROOT ?>/public/css/shared/common.css?v=<?= filemtime(APPROOT . '/../public/css/shared/common.css') ?>">
+    <link rel="stylesheet" href="<?= URLROOT ?>/public/css/shared/create-account.css?v=<?= filemtime(APPROOT . '/../public/css/shared/create-account.css') ?>">
 </head>
-<body class="login-page">
-
-    <a href="<?php echo URLROOT; ?>/" class="login-brand" aria-label="Budget Pilot home">
-        <div class="login-brand__mark">
-            <img src="<?php echo URLROOT; ?>/public/assets/logos/budget-pilot-mark.png" alt="">
-        </div>
-        <span class="login-brand__title">Budget Pilot</span>
-    </a>
-
-    <div class="login-card">
-        <div class="login-card__header">
-            <h1 class="login-card__title">Forgot Password</h1>
-            <p class="login-card__sub">
-                <?php if ($step == 'email'): ?>Enter the email you use to log in.
-                <?php elseif ($step == 'pin'): ?>Two-factor is on for this account. Enter your 6-digit security PIN.
-                <?php else: ?>Choose a new password for your account.
+<body class="signup email-challenge">
+    <main class="right_screen">
+        <section class="signup-card">
+            <a href="<?= URLROOT ?>/" class="signup-brand">
+                <img src="<?= URLROOT ?>/public/assets/logos/budget-pilot-mark.png" alt="" width="32" height="32">
+                Budget Pilot
+            </a>
+            <h1><?= $titles[$step] ?></h1>
+            <p class="signup-intro">
+                <?php if ($step === 'email'): ?>
+                    Enter the email for your <?= $escape($role) ?> account to request a password reset code.
+                <?php elseif ($step === 'password'): ?>
+                    Use at least 8 characters and no more than 72 bytes.
+                <?php else: ?>
+                    Use the latest code within 5 minutes. You have five attempts.
+                    <?php if ($step === 'verify' && $role === 'supplier'): ?>Supplier access also requires admin approval.<?php endif; ?>
                 <?php endif; ?>
             </p>
-        </div>
-
-        <?php if (!empty($data['error'])): ?>
-            <div class="login-alert login-alert--error"><?php echo htmlspecialchars($data['error']); ?></div>
-        <?php endif; ?>
-
-        <form action="<?php echo URLROOT; ?>/customer/forgot" method="post">
-            <input type="hidden" name="step" value="<?php echo $step; ?>">
-
-            <?php if ($step == 'email' || $step == 'pin'): ?>
-                <div class="form-group">
-                    <div class="form-header"><label for="email">Email Address</label></div>
-                    <div class="input-wrapper">
-                        <input type="email" id="email" name="email" value="<?php echo htmlspecialchars($data['email']); ?>" required style="padding-left:14px;" <?php echo $step == 'pin' ? 'readonly' : ''; ?>>
+            <?php if ($data['notice']): ?><p class="otp-notice" role="status"><?= $escape($data['notice']) ?></p><?php endif; ?>
+            <?php if ($data['error']): ?><p class="signup-errors" role="alert"><?= $escape($data['error']) ?></p><?php endif; ?>
+            <form method="post" action="<?= $action ?>">
+                <?php if ($step === 'email'): ?>
+                    <div>
+                        <label for="email">Email address</label>
+                        <input type="email" id="email" name="email" autocomplete="email" maxlength="150" required>
                     </div>
-                </div>
+                    <button type="submit" name="action" value="request">Send reset code</button>
+                <?php elseif ($step === 'password'): ?>
+                    <div>
+                        <label for="new">New password</label>
+                        <input type="password" id="new" name="new_password" minlength="8" maxlength="72" autocomplete="new-password" required>
+                    </div>
+                    <div>
+                        <label for="confirm">Confirm new password</label>
+                        <input type="password" id="confirm" name="confirm_password" minlength="8" maxlength="72" autocomplete="new-password" required>
+                    </div>
+                    <button type="submit" name="action" value="change">Change password</button>
+                <?php else: ?>
+                    <div>
+                        <label for="otp">Six-digit email code</label>
+                        <input type="text" id="otp" name="otp" autocomplete="one-time-code" inputmode="numeric"
+                               pattern="[0-9]{6}" maxlength="6" required>
+                    </div>
+                    <button type="submit" name="action" value="verify"><?= $step === 'verify' ? 'Verify email' : 'Verify reset code' ?></button>
+                <?php endif; ?>
+            </form>
+            <?php if ($step !== 'email'): ?>
+                <form method="post" class="otp-actions" action="<?= $action ?>">
+                    <?php if ($step !== 'password'): ?>
+                        <button type="submit" name="action" value="resend">Resend code</button>
+                    <?php endif; ?>
+                    <?php if ($step !== 'verify'): ?>
+                        <button type="submit" name="action" value="restart">Start again</button>
+                    <?php endif; ?>
+                </form>
             <?php endif; ?>
-
-            <?php if ($step == 'pin'): ?>
-                <div class="form-group">
-                    <div class="form-header"><label for="pin">Security PIN</label></div>
-                    <div class="input-wrapper">
-                        <input type="password" id="pin" name="pin" inputmode="numeric" maxlength="6" placeholder="6 digits" required autofocus style="padding-left:14px; letter-spacing:.3em;">
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <?php if ($step == 'password'): ?>
-                <div class="form-group">
-                    <div class="form-header"><label for="new">New Password</label></div>
-                    <div class="input-wrapper">
-                        <input type="password" id="new" name="new" placeholder="At least 8 characters" required style="padding-left:14px;">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <div class="form-header"><label for="confirm">Confirm New Password</label></div>
-                    <div class="input-wrapper">
-                        <input type="password" id="confirm" name="confirm" required style="padding-left:14px;">
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <button type="submit" class="login-submit-btn"><?php echo $step == 'password' ? 'Change Password' : 'Continue'; ?></button>
-        </form>
-
-        <div class="login-footer">
-            Remembered it? <a href="<?php echo URLROOT; ?>/customer/login">Back to login</a>
-        </div>
-    </div>
-
+            <p class="signup-login"><a href="<?= $login ?>">Back to sign in</a></p>
+        </section>
+    </main>
 </body>
 </html>

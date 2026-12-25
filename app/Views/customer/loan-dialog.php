@@ -1,5 +1,4 @@
-<dialog class="bp-loan-dialog" id="fixed-history" aria-labelledby="history-title"
-        data-history-csrf="<?= htmlspecialchars($_SESSION['history_csrf']) ?>">
+<dialog class="bp-loan-dialog" id="fixed-history" aria-labelledby="history-title">
     <button type="button" class="bp-loan-close" aria-label="Close history" data-close>&times;</button>
     <h3 id="history-title">Payment history</h3>
     <p aria-live="polite" data-history></p>

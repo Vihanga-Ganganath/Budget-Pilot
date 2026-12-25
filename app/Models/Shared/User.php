@@ -1,4 +1,5 @@
 <?php
+require_once APPROOT . '/Models/Shared/AccountEmail.php';
 require_once APPROOT . '/Models/Shared/Notification.php';
 class User {
     private $db;
@@ -14,15 +15,12 @@ class User {
      * Returns the user row array on success, or an array with 'error' key on failure.
      */
     public function login($email, $password, $role) {
-        $query = "SELECT * FROM users WHERE email = :email AND role = :role";
-        $stmt  = $this->db->prepare($query);
-        $stmt->bindParam(':email', $email);
-        $stmt->bindParam(':role',  $role);
-        $stmt->execute();
+        $row = AccountEmail::forLogin($this->db, $email, $role);
 
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if ($row) {
+        if ($row && password_verify($password, $row['password_hash'])) {
+            if ($row['email_verification_pending'] && in_array($row['account_status'], ['active', 'pending'], true)) {
+                return ['error' => 'verify_email'];
+            }
             // Block pending accounts (supplier registration awaiting approval)
             if ($row['account_status'] === 'pending') {
                 return ['error' => 'pending'];
@@ -31,9 +29,7 @@ class User {
             if ($row['account_status'] === 'suspended' || $row['account_status'] === 'locked') {
                 return ['error' => 'suspended'];
             }
-            if (password_verify($password, $row['password_hash'])) {
-                return $row;
-            }
+            if ($row['account_status'] === 'active') return $row;
         }
 
         return false;
@@ -41,17 +37,11 @@ class User {
 
     // ─── Admin: create admin user ─────────────────────────────────────────────
 
-    /**
-     * Grant admin privileges to an email address.
-     *
-     * Business rules (matching the unique key: email + role):
-     *  - If the email already exists in the table with role='admin'  → 'duplicate'
-     *  - If the email exists with another role (customer/supplier)   → still create a NEW row with role='admin'
-     *  - If the email doesn't exist at all                           → create new row with role='admin'
-     *
-     * Returns true | 'duplicate' | false
-     */
     public function createAdmin($data) {
+        $data['email'] = AccountEmail::normalize($data['email']);
+        $available = AccountEmail::checkAvailability($this->db, $data['email']);
+        if ($available !== true) return $available;
+
         try {
             $query = "INSERT INTO users
                         (name, email, password_hash, role, account_status, created_at)
@@ -67,8 +57,7 @@ class User {
             return true;
 
         } catch (PDOException $e) {
-            // Unique key violation (email + role = admin already exists)
-            if ($e->getCode() == 23000) {
+            if (($e->errorInfo[1] ?? null) == 1062) {
                 return 'duplicate';
             }
             return false;
@@ -148,11 +137,10 @@ class User {
         return $stmt->fetch(PDO::FETCH_OBJ);
     }
 
-    /** Update only the name and email of the specified active admin. */
-    public function updateAdminProfile($userId, $name, $email) {
-        $stmt = $this->db->prepare("UPDATE users SET name = ?, email = ?
+    public function updateAdminProfile($userId, $name) {
+        $stmt = $this->db->prepare("UPDATE users SET name = ?
             WHERE id = ? AND role = 'admin' AND account_status = 'active'");
-        return $stmt->execute([$name, $email, $userId]);
+        return $stmt->execute([$name, $userId]);
     }
 
     /** The hash is used only server-side for current password verification. */
@@ -190,17 +178,6 @@ class User {
     }
 
     /**
-     * Remove the avatar (set to NULL) for an admin user.
-     */
-    public function clearAdminAvatar($userId) {
-        $query = "UPDATE user_profiles SET profile_picture_url = NULL WHERE user_id = :uid";
-        $stmt  = $this->db->prepare($query);
-        $stmt->bindParam(':uid', $userId, PDO::PARAM_INT);
-        $stmt->execute();
-        return true;
-    }
-
-    /**
      * Get the stored avatar filename for a user from user_profiles.
      */
     public function getAvatarByUserId($userId) {
@@ -216,23 +193,26 @@ class User {
 
     /**
      * Register a new supplier. Inserts into `users` (pending) and `brands_companies`.
-     * Returns true on success, 'duplicate' if email+role already exists, false on error.
+     * Returns true on success, 'duplicate' for any existing account, false on error.
      */
     public function registerSupplier($data) {
+        $data['email'] = AccountEmail::normalize($data['email']);
+        $available = AccountEmail::checkAvailability($this->db, $data['email']);
+        if ($available !== true) return $available;
+
         try {
             $this->db->beginTransaction();
 
             // 1. Insert into users
             $query = "INSERT INTO users
-                        (name, email, password_hash, role, phone_number, account_status, created_at)
+                        (name, email, password_hash, role, account_status, created_at, email_verification_pending)
                       VALUES
-                        (:name, :email, :password_hash, 'supplier', :phone, 'pending', NOW())";
+                        (:name, :email, :password_hash, 'supplier', 'pending', NOW(), 1)";
 
             $stmt = $this->db->prepare($query);
-            $stmt->bindParam(':name',          $data['name']);
+            $stmt->bindParam(':name',          $data['company_name']);
             $stmt->bindParam(':email',         $data['email']);
             $stmt->bindParam(':password_hash', $data['password_hash']);
-            $stmt->bindParam(':phone',         $data['phone']);
             $stmt->execute();
 
             $userId = $this->db->lastInsertId();
@@ -256,25 +236,16 @@ class User {
             return true;
 
         } catch (PDOException $e) {
-            $this->db->rollBack();
-            // Duplicate email+role unique key violation
-            if ($e->getCode() == 23000) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            if (($e->errorInfo[1] ?? null) == 1062) {
                 return 'duplicate';
             }
             return false;
         }
     }
 
-    /**
-     * Check if an email is already registered for a given role.
-     */
-    public function emailExistsForRole($email, $role) {
-        $query = "SELECT id FROM users WHERE email = :email AND role = :role LIMIT 1";
-        $stmt  = $this->db->prepare($query);
-        $stmt->bindParam(':email', $email);
-        $stmt->bindParam(':role',  $role);
-        $stmt->execute();
-        return $stmt->fetch(PDO::FETCH_ASSOC) !== false;
+    public function emailExists($email) {
+        return AccountEmail::exists($this->db, $email);
     }
 
     // ─── Admin: supplier approval ─────────────────────────────────────────────

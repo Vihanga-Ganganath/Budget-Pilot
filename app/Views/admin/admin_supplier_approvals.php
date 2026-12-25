@@ -145,6 +145,5 @@
                     </tbody>
                 </table>
             </div>
-        <script src="<?php echo URLROOT; ?>/public/js/admin/admin.js?v=<?php echo filemtime(APPROOT . '/../public/js/admin/admin.js'); ?>"></script>
 
 <?php require APPROOT . '/Views/shared/footer.php'; ?>

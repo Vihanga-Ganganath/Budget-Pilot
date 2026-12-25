@@ -1,4 +1,3 @@
-<?php $_SESSION['cart_csrf'] ??= bin2hex(random_bytes(32)); ?>
 <?php $pageCss = 'customer/product_detail'; require APPROOT . '/Views/shared/header.php'; ?>
 <main class="main-content">
 <div class="content-header mb-24">
@@ -47,7 +46,6 @@
         </p>
 
         <form method="POST" action="<?= URLROOT; ?>/cart/add" class="pd-form-action">
-            <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
             <input type="hidden" name="product_id" value="<?= $prodId ?>">
             <div class="pd-stepper">
                 <button type="button" onclick="let inp = this.nextElementSibling; inp.value = Math.max(1, parseInt(inp.value || 1) - 1);" class="pd-stepper-btn">-</button>

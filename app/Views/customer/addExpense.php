@@ -5,7 +5,6 @@ $isHead   = CustomerSession::isHead();
 $canSpend = CustomerSession::canSpend(); // viewers can only look
 // Loans are paid by the account holder only.
 $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($isHead || strtolower(trim($p['category_name'])) !== 'loan'));
-$_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
 ?>
 
 <header class="content-header">
@@ -41,7 +40,6 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
             <?php if ($payable): ?>
             <form method="post" action="<?php echo URLROOT; ?>/customer/markAllAsPaid" class="m-0">
                 <input type="hidden" name="action" value="mark_all_as_paid">
-                <input type="hidden" name="loan_csrf" value="<?= htmlspecialchars($_SESSION['loan_csrf']) ?>">
                 <?php foreach ($payable as $item): if (!empty($item['loan_id'])): ?>
                     <input type="hidden" name="loan_amount[<?= (int)$item['id'] ?>]" value="<?= (float)$item['amount'] ?>">
                 <?php endif; endforeach; ?>
@@ -91,7 +89,6 @@ $_SESSION['loan_csrf'] ??= bin2hex(random_bytes(32));
                     <form method="post" action="<?php echo URLROOT; ?>/customer/markAsPaid" class="m-0">
                         <input type="hidden" name="action" value="mark_as_paid">
                         <?php if (!empty($pf['loan_id'])): ?>
-                            <input type="hidden" name="loan_csrf" value="<?= htmlspecialchars($_SESSION['loan_csrf']) ?>">
                             <input type="hidden" name="loan_amount[<?= (int)$pf['id'] ?>]" value="<?= (float)$pf['amount'] ?>">
                         <?php endif; ?>
                         <input type="hidden" name="budget_id" value="<?php echo $pf['id']; ?>">

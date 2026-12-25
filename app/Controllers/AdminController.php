@@ -59,16 +59,15 @@ class AdminController extends Controller
         ];
 
         unset($_SESSION['admin_modal_error']);
-        if (empty($_SESSION['user_manage_csrf'])) $_SESSION['user_manage_csrf'] = bin2hex(random_bytes(32));
         $this->view('admin/admin_user_management', $data);
     }
 
     public function manageUser()
     {
         $this->requireAdmin();
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !hash_equals($_SESSION['user_manage_csrf'] ?? '', (string)($_POST['csrf'] ?? ''))) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(403);
-            exit('Invalid request or security token.');
+            exit('Invalid request.');
         }
         $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
         $action = (string)($_POST['action'] ?? '');
@@ -115,7 +114,7 @@ class AdminController extends Controller
         }
 
         $name     = trim($_POST['full_name']  ?? '');
-        $email    = trim($_POST['email']      ?? '');
+        $email    = is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '';
         $password = $_POST['password']        ?? '';
         $confirm  = $_POST['password_confirm'] ?? '';
 
@@ -125,7 +124,7 @@ class AdminController extends Controller
         if (empty($name)) {
             $errors[] = 'Full name is required.';
         }
-        if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (strlen($email) > 150 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'A valid email address is required.';
         }
         if (strlen($password) < 8) {
@@ -150,7 +149,7 @@ class AdminController extends Controller
         if ($result === true) {
             Flash::set('admin_flash', "Admin account for <strong>{$name}</strong> ({$email}) has been created successfully.", 'success');
         } elseif ($result === 'duplicate') {
-            Flash::set('admin_flash', "An admin account already exists for <strong>{$email}</strong>. No changes were made.", 'warning');
+            Flash::set('admin_flash', 'This email is already registered. No changes were made.', 'warning');
         } else {
             Flash::set('admin_flash', 'Something went wrong. Please try again.', 'error');
         }
@@ -205,7 +204,6 @@ class AdminController extends Controller
         $category = max(0, (int)($_GET['category'] ?? 0));
         $sort = ($_GET['sort'] ?? 'newest') === 'oldest' ? 'oldest' : 'newest';
         $incomplete = ($_GET['incomplete'] ?? '') === '1';
-        if (empty($_SESSION['product_moderation_csrf'])) $_SESSION['product_moderation_csrf'] = bin2hex(random_bytes(32));
         $filters = [$search, $status, $category, $incomplete, $sort];
         if (($_GET['export'] ?? '') === 'csv') {
             $rows = $model->listing(...array_merge($filters, [1, 10000]))['rows'];
@@ -226,7 +224,6 @@ class AdminController extends Controller
             'results' => $model->listing(...array_merge($filters, [max(1, (int)($_GET['page'] ?? 1))])),
             'flash' => Flash::pull('product_moderation_flash'),
             'flash_type' => Flash::pull('product_moderation_flash_type', 'success'),
-            'csrf' => $_SESSION['product_moderation_csrf']
         ];
 
         $this->view('admin/admin_product_moderation', $data);
@@ -235,12 +232,9 @@ class AdminController extends Controller
     public function moderateProduct()
     {
         $this->requireAdmin();
-        if (
-            $_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['product_moderation_csrf']) ||
-            !hash_equals($_SESSION['product_moderation_csrf'], (string)($_POST['csrf'] ?? ''))
-        ) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(403);
-            exit('Invalid request or security token.');
+            exit('Invalid request.');
         }
         $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT);
         $action = (string)($_POST['action'] ?? '');
@@ -262,8 +256,8 @@ class AdminController extends Controller
     public function deactivateDuplicateProduct()
     {
         $this->requireAdmin();
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['product_moderation_csrf']) || !hash_equals($_SESSION['product_moderation_csrf'], (string)($_POST['csrf'] ?? ''))) {
-            http_response_code(403); exit('Invalid request or security token.');
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(403); exit('Invalid request.');
         }
         $id=filter_var($_POST['id'] ?? null,FILTER_VALIDATE_INT);
         try {
@@ -294,7 +288,6 @@ class AdminController extends Controller
         }
         $data['flash'] = Flash::pull('security_flash');
 
-        if (empty($_SESSION['security_csrf'])) $_SESSION['security_csrf'] = bin2hex(random_bytes(32));
         $this->view('admin/security', $data);
     }
     private function requireSecurityAdmin()
@@ -306,7 +299,7 @@ class AdminController extends Controller
     private function securityPost()
     {
         $this->requireSecurityAdmin();
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['security_csrf']) || !hash_equals($_SESSION['security_csrf'], (string)($_POST['csrf'] ?? ''))) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(403);
             exit('Invalid request');
         }
@@ -356,9 +349,6 @@ class AdminController extends Controller
     {
         $profile = $this->settingsAdmin();
         $userId = (int) $_SESSION['user_id'];
-        if (empty($_SESSION['admin_settings_csrf'])) {
-            $_SESSION['admin_settings_csrf'] = bin2hex(random_bytes(32));
-        }
 
         $avatar = $this->userModel->getAvatarByUserId($userId);
         $this->syncAdminAvatar($avatar);
@@ -366,7 +356,6 @@ class AdminController extends Controller
         $data = [
             'profile'    => $profile,
             'avatar_url' => $_SESSION['user_photo'],
-            'csrf'       => $_SESSION['admin_settings_csrf'],
             'flash'      => Flash::pull('admin_settings_flash'),
             'flash_type' => Flash::pull('admin_settings_flash_type', 'success'),
         ];
@@ -387,12 +376,9 @@ class AdminController extends Controller
     private function settingsPost()
     {
         $profile = $this->settingsAdmin();
-        $token = $_SESSION['admin_settings_csrf'] ?? '';
-        $submitted = $_POST['csrf'] ?? '';
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || $token === '' ||
-            !is_string($submitted) || !hash_equals($token, $submitted)) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             http_response_code(403);
-            exit('Invalid request or security token. Please reopen Settings.');
+            exit('Invalid request. Please reopen Settings.');
         }
         return $profile;
     }
@@ -405,40 +391,16 @@ class AdminController extends Controller
 
     public function updateProfile()
     {
-        $profile = $this->settingsPost();
+        $this->settingsPost();
         $userId = (int) $_SESSION['user_id'];
         $name = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '';
-        $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
-
         if ($name === '' || mb_strlen($name) > 100) {
             $this->settingsResult('Enter a full name of up to 100 characters.');
         }
-        if (strlen($email) > 150 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $this->settingsResult('Enter a valid email address of up to 150 characters.');
-        }
-
-        // The email is also the admin login identifier. Verify the password before changing it.
-        if ($email !== $profile->email) {
-            $password = $_POST['profile_password'] ?? '';
-            $hash = $this->userModel->getAdminPasswordHash($userId);
-            if (!is_string($password) || !$hash || !password_verify($password, $hash)) {
-                $this->settingsResult('Enter your correct current password to change your email address.');
-            }
-        }
-
-        try {
-            // The database enforces uniqueness per role, not across all portals.
-            $this->userModel->updateAdminProfile($userId, $name, $email);
-        } catch (PDOException $e) {
-            if ($e->getCode() == '23000') {
-                $this->settingsResult('This email address is already used by another admin.');
-            }
-            error_log('Admin profile update failed: ' . $e->getMessage());
+        if (!$this->userModel->updateAdminProfile($userId, $name)) {
             $this->settingsResult('Could not save your profile. Please try again.');
         }
-
         $_SESSION['user_name'] = $name;
-        $_SESSION['user_email'] = $email;
         $this->settingsResult('Profile updated successfully.', 'success');
     }
 
@@ -455,7 +417,7 @@ class AdminController extends Controller
             $this->settingsResult('Current password is incorrect.');
         }
         // PASSWORD_DEFAULT currently uses bcrypt, which accepts up to 72 bytes.
-        if (!is_string($new) || strlen($new) < 8 || strlen($new) > 72 || strpos($new, "\0") !== false) {
+        if (!is_string($new) || mb_strlen($new) < 8 || strlen($new) > 72 || strpos($new, "\0") !== false) {
             $this->settingsResult('New password must be at least 8 characters and no more than 72 bytes.');
         }
         if (!is_string($confirm) || $new !== $confirm) {
@@ -474,11 +436,10 @@ class AdminController extends Controller
             $this->settingsResult('Could not save your password. Please try again.');
         }
         session_regenerate_id(true);
-        $_SESSION['admin_settings_csrf'] = bin2hex(random_bytes(32));
         $this->settingsResult('Password updated successfully.', 'success');
     }
 
-    // Avatar: upload, replace, and delete only the signed-in admin's photo.
+    // Upload or replace the signed-in administrator's photo.
     public function uploadAvatar()
     {
         $this->settingsPost();
@@ -486,17 +447,18 @@ class AdminController extends Controller
         $userId = (int) $_SESSION['user_id'];
         $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
 
-        if (!$file || $file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) {
             $this->settingsResult('Upload failed. Please choose an image and try again.');
         }
-        if ($file['size'] > 2 * 1024 * 1024) {
+        if (filesize($file['tmp_name']) > 2 * 1024 * 1024) {
             $this->settingsResult('Image must be 2 MB or smaller.');
         }
 
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
         $mime = $finfo ? finfo_file($finfo, $file['tmp_name']) : false;
         if ($finfo) finfo_close($finfo);
-        if (!isset($extensions[$mime]) || !@getimagesize($file['tmp_name'])) {
+        $image = @getimagesize($file['tmp_name']);
+        if (!isset($extensions[$mime]) || ($image['mime'] ?? '') !== $mime) {
             $this->settingsResult('Only JPEG, PNG, GIF and WebP images are allowed.');
         }
         if (!is_dir(self::AVATAR_DIR) || !is_writable(self::AVATAR_DIR)) {
@@ -521,25 +483,6 @@ class AdminController extends Controller
         $this->removeAvatarFile($oldAvatar);
         $this->syncAdminAvatar($filename);
         $this->settingsResult('Profile picture updated successfully.', 'success');
-    }
-
-    public function deleteAvatar()
-    {
-        $this->settingsPost();
-        $userId = (int) $_SESSION['user_id'];
-        $oldAvatar = $this->userModel->getAvatarByUserId($userId);
-        if (!$oldAvatar) {
-            $this->settingsResult('No profile picture to remove.', 'warning');
-        }
-        try {
-            $this->userModel->clearAdminAvatar($userId);
-        } catch (PDOException $e) {
-            error_log('Admin avatar removal failed: ' . $e->getMessage());
-            $this->settingsResult('Could not remove your profile picture. Please try again.');
-        }
-        $this->removeAvatarFile($oldAvatar);
-        $this->syncAdminAvatar(null);
-        $this->settingsResult('Profile picture removed.', 'success');
     }
 
     private function syncAdminAvatar($filename): void
@@ -656,8 +599,8 @@ class AdminController extends Controller
 
         // කවුරුහරි Form එක Submit කරලා නම් (POST Request එකක් නම්)
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $email = $_POST['email'];
-            $password = $_POST['password'];
+            $email = is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '';
+            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 
             // 🔴 3. මෙන්න මෙතන තමයි ඔයා ඇහුව වෙනස!
             // Hardcode කරපු කෑල්ල අයින් කරලා, Model එක හරහා Database එකෙන් චෙක් කරනවා.
@@ -673,7 +616,6 @@ class AdminController extends Controller
                 $_SESSION['user_email'] = $loggedInUser['email'];
                 $_SESSION['user_name'] = $loggedInUser['name'];
                 $_SESSION['user_role'] = $loggedInUser['role'];
-                unset($_SESSION['admin_settings_csrf']);
                 $this->syncAdminAvatar($this->userModel->getAvatarByUserId((int) $loggedInUser['id']));
 
                 $data['success'] = 'Signed in successfully. Redirecting...';

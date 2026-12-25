@@ -1,19 +1,7 @@
--- Budget Pilot | Combined schema and notification upgrade (MySQL 8 / MariaDB).
--- Import this ONE file for a fresh installation or to upgrade the current Budget Pilot schema.
--- Back up an existing database first. Existing tables and records are preserved.
--- The notification upgrade checks the database metadata before adding columns or indexes.
--- Very old/customized schemas may require additional migration steps.
--- Optional local test data is provided separately in seed_test_data.sql.
--- Tables are in dependency order, so foreign key enforcement stays enabled.
-SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 1;
-
-CREATE DATABASE IF NOT EXISTS budget_pilot_db
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
+CREATE DATABASE IF NOT EXISTS budget_pilot_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE budget_pilot_db;
 
+-- Fresh installation. Parent tables precede their dependents throughout.
 -- Households
 CREATE TABLE IF NOT EXISTS households (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -49,13 +37,12 @@ CREATE TABLE IF NOT EXISTS users (
     age TINYINT UNSIGNED NULL,
     gender ENUM('male', 'female', 'other', 'prefer_not_to_say'),
     account_status ENUM('active', 'locked', 'suspended', 'pending') DEFAULT 'active',
-    two_factor_enabled BOOLEAN DEFAULT FALSE,
-    two_factor_pin_hash VARCHAR(255) NULL,
+    email_verification_pending TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     last_login_at TIMESTAMP NULL,
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE SET NULL,
-    UNIQUE KEY unique_email_per_role (email, role)
+    UNIQUE KEY unique_email (email)
 ) ENGINE=InnoDB;
 
 -- Transaction Categories
@@ -64,7 +51,6 @@ CREATE TABLE IF NOT EXISTS transaction_categories (
     household_id INT NULL,
     name VARCHAR(100) NOT NULL,
     type ENUM('income', 'expense') NOT NULL,
-    suggested_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
     icon VARCHAR(50),
     is_active BOOLEAN DEFAULT TRUE,
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
@@ -163,12 +149,26 @@ CREATE TABLE IF NOT EXISTS login_history (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS email_otps (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    email VARCHAR(150) NOT NULL,
+    purpose ENUM('verify_email', 'password_reset') NOT NULL,
+    otp_code VARCHAR(6) NOT NULL,
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    max_attempts TINYINT UNSIGNED NOT NULL DEFAULT 5,
+    expires_at DATETIME NOT NULL,
+    consumed_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_otp_lookup (email, purpose, consumed_at, expires_at),
+    INDEX idx_otp_issue (user_id, purpose, id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- Password Resets
 CREATE TABLE IF NOT EXISTS password_resets (
     id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
-    stage ENUM('nic', 'pin', 'ready') DEFAULT 'nic',
-    attempts TINYINT UNSIGNED DEFAULT 0,
     ip_address VARCHAR(45),
     expires_at DATETIME NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -589,127 +589,6 @@ CREATE TABLE IF NOT EXISTS supplier_documents (
         FOREIGN KEY (supplier_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- ============================================================
--- Notification upgrade for existing tables (safe to rerun).
--- Fresh databases skip each step because the fields and indexes
--- are already included in the CREATE TABLE statements above.
--- ============================================================
-SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND COLUMN_NAME='reference_key'),
-    'SELECT 1', 'ALTER TABLE notifications ADD COLUMN reference_key VARCHAR(120) NULL');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
-SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND INDEX_NAME='uq_notifications_user_reference'),
-    'SELECT 1', 'CREATE UNIQUE INDEX uq_notifications_user_reference ON notifications (user_id, reference_key)');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
-SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='notifications' AND INDEX_NAME='idx_notifications_user_read_created'),
-    'SELECT 1', 'CREATE INDEX idx_notifications_user_read_created ON notifications (user_id, is_read, created_at)');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
-SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='security_login_attempts' AND INDEX_NAME='idx_security_email_role_time'),
-    'SELECT 1', 'CREATE INDEX idx_security_email_role_time ON security_login_attempts (email, role, attempted_at, successful)');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
--- ============================================================
--- Household upgrade for existing tables (safe to rerun).
--- Adds join codes, the read-only viewer role and income ownership.
--- The data steps run only once, when incomes.household_id is first added.
--- ============================================================
-SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='households' AND COLUMN_NAME='join_code'),
-    'SELECT 1', 'ALTER TABLE households ADD COLUMN join_code VARCHAR(12) NULL, ADD UNIQUE KEY uq_households_join_code (join_code)');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
-SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='household_role' AND COLUMN_TYPE LIKE '%viewer%'),
-    'SELECT 1', 'ALTER TABLE users MODIFY household_role ENUM(''head'',''member'',''viewer'') NULL DEFAULT NULL');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
-SET @household_upgrade = NOT EXISTS(SELECT 1 FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='incomes' AND COLUMN_NAME='household_id');
-
-SET @sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS
-    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='household_managed'),
-    'SELECT 1', 'ALTER TABLE users ADD COLUMN household_managed TINYINT(1) NOT NULL DEFAULT 0');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
-SET @sql = IF(NOT @household_upgrade,
-    'SELECT 1', 'ALTER TABLE incomes ADD COLUMN household_id INT NULL, ADD INDEX idx_incomes_household_period (household_id, year, month), ADD CONSTRAINT fk_incomes_household FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE SET NULL');
-PREPARE migration FROM @sql;
-EXECUTE migration;
-DEALLOCATE PREPARE migration;
-
--- A household creator whose role was never saved is its head.
-UPDATE users u JOIN households h ON h.id = u.household_id AND h.created_by_user_id = u.id
-SET u.household_role = 'head'
-WHERE @household_upgrade AND u.role = 'customer' AND u.household_role IS NULL;
-
--- Until now every member login was created by the head.
-UPDATE users SET household_managed = 1
-WHERE @household_upgrade AND household_role = 'member';
-
--- The old household of past income was never stored. Use the current one, but only
--- for confirmed members: a missing role means the old fallback attached the user.
-UPDATE incomes i JOIN users u ON u.id = i.user_id SET i.household_id = u.household_id
-WHERE @household_upgrade AND u.household_role IS NOT NULL;
-
-UPDATE budgets b JOIN users u ON u.id = b.user_id SET b.household_id = u.household_id
-WHERE @household_upgrade AND b.household_id IS NULL AND u.household_role IS NOT NULL;
-
-UPDATE expenses e JOIN users u ON u.id = e.user_id SET e.household_id = u.household_id
-WHERE @household_upgrade AND e.household_id IS NULL AND u.household_role IS NOT NULL;
-
--- Reference data
--- Product creation falls back to category 1 when no category is selected.
-INSERT INTO product_categories (id, name)
-SELECT 1, 'General' FROM DUAL
-WHERE NOT EXISTS (SELECT 1 FROM product_categories);
-
--- Global categories have a NULL household. Match by name and type on reruns.
-INSERT INTO transaction_categories (household_id, name, type, suggested_percent)
-SELECT NULL, seed.name, seed.category_type, seed.suggested_percent
-FROM (
-    SELECT 'Grocery' AS name, 'expense' AS category_type, 30 AS suggested_percent
-    UNION ALL
-    SELECT 'Transportation', 'expense', 10
-    UNION ALL
-    SELECT 'Clothing', 'expense', 5
-    UNION ALL
-    SELECT 'Tuition', 'expense', 10
-    UNION ALL
-    SELECT 'Rent', 'expense', 25
-    UNION ALL
-    SELECT 'Loan', 'expense', 10
-    UNION ALL
-    SELECT 'Medicine', 'expense', 5
-    UNION ALL
-    SELECT 'Other', 'expense', 5
-    UNION ALL
-    SELECT 'Additional Income', 'income', 0
-) AS seed
-WHERE NOT EXISTS (
-    SELECT 1 FROM transaction_categories AS tc
-    WHERE tc.household_id IS NULL AND tc.name = seed.name AND tc.type = seed.category_type
-);
-
 -- Read-only application views
 -- GROUP BY or DISTINCT makes each projection non-updatable in MariaDB.
 -- Preserve row identities, including separate front images for one variant.
@@ -778,6 +657,30 @@ CREATE OR REPLACE VIEW view_budget_category_details AS
 SELECT DISTINCT b.id, b.household_id, b.user_id, b.category_id, b.category,
        b.custom_name, b.amount, b.budget_month, b.due_date, b.penalty_rate,
        b.duration_months, b.penalty_applied, b.penalty_amount, b.loan_id, b.is_paid, b.created_at, b.updated_at,
-       COALESCE(tc.name, b.category) AS category_name, tc.suggested_percent
+       COALESCE(tc.name, b.category) AS category_name
 FROM budgets b
 LEFT JOIN transaction_categories tc ON tc.id = b.category_id;
+
+-- Default product category for a fresh catalog.
+INSERT INTO product_categories (id, name)
+SELECT 1, 'General' FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM product_categories);
+
+-- Global categories are identified by name and type within the NULL household.
+INSERT INTO transaction_categories (household_id, name, type)
+SELECT NULL, seed.name, seed.category_type
+FROM (
+    SELECT 'Grocery' AS name, 'expense' AS category_type
+    UNION ALL SELECT 'Transportation', 'expense'
+    UNION ALL SELECT 'Clothing', 'expense'
+    UNION ALL SELECT 'Tuition', 'expense'
+    UNION ALL SELECT 'Rent', 'expense'
+    UNION ALL SELECT 'Loan', 'expense'
+    UNION ALL SELECT 'Medicine', 'expense'
+    UNION ALL SELECT 'Other', 'expense'
+    UNION ALL SELECT 'Additional Income', 'income'
+) AS seed
+WHERE NOT EXISTS (
+    SELECT 1 FROM transaction_categories AS tc
+    WHERE tc.household_id IS NULL AND tc.name = seed.name AND tc.type = seed.category_type
+);

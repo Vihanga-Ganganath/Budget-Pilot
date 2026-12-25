@@ -69,11 +69,6 @@
                     </div>
                 </div>
 
-                <div class="remember-row">
-                    <input type="checkbox" id="remember" name="remember" <?php echo (isset($_COOKIE['customer_remember']) || isset($data['remember'])) ? 'checked' : ''; ?>>
-                    <label for="remember">Remember me</label>
-                </div>
-
                 <button type="submit" class="login-submit-btn">Sign In</button>
             </form>
 

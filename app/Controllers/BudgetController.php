@@ -16,11 +16,6 @@ class BudgetController extends Controller {
             $this->loanError(405, 'Use GET.');
             return false;
         }
-        $token = $_SERVER['HTTP_X_HISTORY_CSRF'] ?? '';
-        if (empty($_SESSION['history_csrf']) || !hash_equals($_SESSION['history_csrf'], $token)) {
-            $this->loanError(403, 'Refresh the budget page to view history.');
-            return false;
-        }
         return true;
     }
 
@@ -54,9 +49,8 @@ class BudgetController extends Controller {
         }
         if ($segments !== ['payment'] && $segments !== ['setup']) return $this->loanError(404, 'Unknown action.');
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') return $this->loanError(405, 'Use POST.');
-        if (!CustomerSession::isHead() || empty($_SESSION['loan_csrf'])
-            || !is_string($_POST['loan_csrf'] ?? null) || !hash_equals($_SESSION['loan_csrf'], $_POST['loan_csrf'])) {
-            return $this->loanError(403, 'Access denied. Refresh your budget.');
+        if (!CustomerSession::isHead()) {
+            return $this->loanError(403, 'Access denied.');
         }
         foreach ($_POST as $value) {
             if (!is_string($value)) return $this->loanError(422, 'Invalid form fields.');

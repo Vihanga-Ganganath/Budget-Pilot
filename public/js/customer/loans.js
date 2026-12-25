@@ -36,7 +36,6 @@
             try {
                 const response = await fetch(historyUrl, {
                     method: 'GET',
-                    headers: {'X-History-CSRF': dialog.dataset.historyCsrf},
                     signal
                 });
                 if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {

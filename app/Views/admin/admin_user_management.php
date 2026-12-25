@@ -153,7 +153,6 @@
       <div class="modal-card users-modal-edit">
         <h3 id="managed-user-heading">Edit User</h3>
         <form method="POST" action="<?php echo URLROOT; ?>/admin/manageUser" id="manage-user-form">
-          <input type="hidden" name="csrf" value="<?php echo htmlspecialchars($_SESSION['user_manage_csrf'],ENT_QUOTES,'UTF-8'); ?>">
           <input type="hidden" name="id" id="manage-user-id"><input type="hidden" name="action" id="manage-user-action" value="update">
           <div class="form-field-group"><label>Status</label><select name="status" id="manage-user-status" required><option value="active">Active</option><option value="suspended">Suspended</option><option value="locked">Locked</option><option value="pending">Pending</option></select></div>
           <p id="manage-user-note" class="users-manage-note"></p>
@@ -193,8 +192,7 @@
             <?php endif; ?>
 
             <p class="users-modal-desc">
-                This creates a new admin row in the users table.
-                If the email already exists as a customer or supplier, a separate admin account will be added for it.
+                Use an email address that isn’t registered with Budget Pilot.
             </p>
 
             <form method="POST" action="<?php echo URLROOT; ?>/admin/addAdmin" id="add-admin-form">
@@ -213,9 +211,6 @@
                            placeholder="jane@budgetpilot.com"
                            value="<?php echo htmlspecialchars($_SESSION['admin_form_email'] ?? ''); ?>"
                            required autocomplete="email" />
-                    <p class="users-help-text">
-                        If this email already has a customer or supplier account, a <em>new admin row</em> is created alongside it.
-                    </p>
                 </div>
 
                 <div class="form-field-group">
@@ -255,7 +250,6 @@
                     <button type="submit" class="btn btn-navy btn-sm">Create Admin Account</button>
                 </div>
             </form>
-        <script src="<?php echo URLROOT; ?>/public/js/admin/admin.js?v=<?php echo filemtime(APPROOT . '/../public/js/admin/admin.js'); ?>"></script>
     <script>
     (function () {
         var modal      = document.getElementById('add-admin-modal');

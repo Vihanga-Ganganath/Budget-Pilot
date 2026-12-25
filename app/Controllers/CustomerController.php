@@ -27,18 +27,6 @@ class CustomerController extends Controller {
         return CustomerSession::requireHousehold();
     }
 
-    private function savePhoto($file) {
-        if (!$file || $file['error'] != UPLOAD_ERR_OK) return null;
-        if ($file['size'] > 2 * 1024 * 1024 || !getimagesize($file['tmp_name'])) return null;
-
-        $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) return null;
-
-        $fileName = 'u_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
-        $folder   = dirname(APPROOT) . '/public/assets/img/avatars/';
-        return move_uploaded_file($file['tmp_name'], $folder . $fileName) ? $fileName : null;
-    }
-
     public function index() {
         $this->view('home');
     }
@@ -49,24 +37,22 @@ class CustomerController extends Controller {
             Redirect::to('customer/dashboard');
         }
 
-        $data = ['email' => $_COOKIE['customer_remember'] ?? '', 'error' => ''];
+        $data = ['email' => '', 'error' => ''];
 
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $email    = strtolower(trim($_POST['email'] ?? ''));
-            $password = $_POST['password'] ?? '';
+            $email = is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '';
+            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
             $data['email'] = $email;
 
             if ($email == '' || $password == '') {
                 $data['error'] = 'Please enter your email and password.';
             } else {
                 $user = $this->authModel->login($email, $password);
+                if ($user === 'verify_email') $this->beginEmailVerification($email, 'customer');
                 $this->model('SecurityAudit')->record($email, 'customer', is_array($user), is_array($user) ? $user['id'] : null);
 
                 if (is_array($user)) {
                     CustomerSession::signIn($user, $this->settingsModel);
-
-                    $expiry = !empty($_POST['remember']) ? time() + 30 * 24 * 3600 : time() - 3600;
-                    setcookie('customer_remember', !empty($_POST['remember']) ? $email : '', $expiry, '/');
                     Redirect::to('customer/dashboard');
                 }
                 $data['error'] = $user;
@@ -77,53 +63,37 @@ class CustomerController extends Controller {
     }
 
     public function register() {
-        $data = ['error' => '', 'old' => $_POST];
+        $data = ['name' => '', 'email' => '', 'errors' => []];
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $data['name'] = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '';
+            $data['email'] = is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '';
+            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            $confirm = is_string($_POST['password_confirm'] ?? null) ? $_POST['password_confirm'] : '';
 
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $owner = [
-                'name'     => trim($_POST['name'] ?? ''),
-                'email'    => strtolower(trim($_POST['email'] ?? '')),
-                'password' => $_POST['password'] ?? '',
-                'nic'      => strtoupper(trim($_POST['nic'] ?? '')),
-                'gender'   => ($_POST['gender'] ?? '') != '' ? $_POST['gender'] : null,
-                'age'      => ($_POST['age'] ?? '') != '' ? (int) $_POST['age'] : null,
-                'income'   => (float) ($_POST['income'] ?? 0),
-                'savings'  => (float) ($_POST['savings'] ?? 0),
-                'photo'    => null,
-                'join'     => null,
-            ];
-
-            $error = $this->checkSignup($owner);
-            $code  = trim(is_string($_POST['join_code'] ?? null) ? $_POST['join_code'] : '');
-            if ($error == '' && $code != '') {
-                $owner['join'] = $this->householdModel->findByJoinCode($code);
-                if (!$owner['join']) $error = 'This household code is not valid. Check it, or leave it empty.';
+            if ($data['name'] === '' || mb_strlen($data['name']) > 100) {
+                $data['errors'][] = 'Enter your full name using up to 100 characters.';
             }
-            if ($error == '') {
-                $owner['photo'] = $this->savePhoto($_FILES['photo'] ?? null);
-                if ($this->authModel->register($owner)) {
-                    Redirect::to('customer/login?registered=1');
+            if (strlen($data['email']) > 150 || !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+                $data['errors'][] = 'Enter a valid email address.';
+            } elseif ($this->authModel->emailExists($data['email'])) {
+                $data['errors'][] = 'This email is already registered.';
+            }
+            if (mb_strlen($password) < 8) {
+                $data['errors'][] = 'Use at least 8 characters for your password.';
+            } elseif ($password !== $confirm) {
+                $data['errors'][] = 'Passwords do not match.';
+            }
+
+            if (!$data['errors']) {
+                if ($this->authModel->register([
+                    'name' => $data['name'], 'email' => $data['email'], 'password' => $password
+                ])) {
+                    $this->beginEmailVerification($data['email'], 'customer');
                 }
-                $error = 'Could not create the account. Please try again.';
+                $data['errors'][] = 'Could not create the account. Please try again.';
             }
-            $data['error'] = $error;
         }
-
         $this->view('customer/create-account', $data);
-    }
-
-    private function checkSignup($owner) {
-        if ($owner['name'] == '' || $owner['email'] == '' || $owner['password'] == '' || $owner['nic'] == '') {
-            return 'Please fill your name, email, password and NIC.';
-        }
-        if (!filter_var($owner['email'], FILTER_VALIDATE_EMAIL)) return 'Please enter a valid email address.';
-        if (strlen($owner['password']) < 8) return 'Password must be at least 8 characters.';
-        if ($owner['age'] !== null && ($owner['age'] < 13 || $owner['age'] > 120)) return 'Age must be between 13 and 120.';
-        if ($owner['gender'] !== null && !in_array($owner['gender'], ['male', 'female'])) return 'Please select a gender.';
-        if ($owner['income'] < 0 || $owner['savings'] < 0) return 'Income and savings cannot be negative.';
-        if (empty($_POST['terms'])) return 'Please agree to the Terms of Service and Privacy Policy.';
-        if ($this->authModel->emailExists($owner['email'])) return 'This email is already registered.';
-        return '';
     }
 
     public function logout() {
@@ -167,14 +137,18 @@ class CustomerController extends Controller {
             $error    = $this->checkMember($id, $name, $email, $password);
 
             if ($error == '') {
-                if ($id == 0) {
-                    $this->householdModel->addMember($householdId, $name, $email, $password, $role);
-                    Flash::set('customer_flash', 'Family member added. They can now log in with this email.', 'success');
-                } else {
-                    $this->householdModel->updateMember($id, $householdId, $name, $email, $password, $role);
-                    Flash::set('customer_flash', 'Family member updated.', 'success');
+                // A role-only edit for a self-registered member never writes their email.
+                $result = $managed ? $this->authModel->checkEmailAvailability($email, $id) : true;
+                if ($result === true) {
+                    if ($id == 0) {
+                        $this->householdModel->addMember($householdId, $name, $email, $password, $role);
+                    } else {
+                        $this->householdModel->updateMember($id, $householdId, $name, $email, $password, $role);
+                    }
+                    Flash::set('customer_flash', $id ? 'Family member updated.' : 'Family member added. They can now log in with this email.', 'success');
+                    Redirect::to('customer/household');
                 }
-                Redirect::to('customer/household');
+                $error = $result === 'duplicate' ? 'This email is already registered.' : 'Could not save this member. Please try again.';
             }
 
             $data['form']  = ($id == 0) ? 'add' : 'edit';
@@ -207,15 +181,11 @@ class CustomerController extends Controller {
         if (!empty($_SESSION['household_id'])) Redirect::to('customer/household');
 
         $userId = (int) $_SESSION['user_id'];
-        $_SESSION['household_csrf'] ??= bin2hex(random_bytes(32));
         $data = ['error' => '', 'name' => $_SESSION['user_name'] . "'s Household", 'code' => ''];
 
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $token  = is_string($_POST['household_csrf'] ?? null) ? $_POST['household_csrf'] : '';
             $action = $_POST['action'] ?? '';
-            if (!hash_equals($_SESSION['household_csrf'], $token)) {
-                $data['error'] = 'Please try again.';
-            } elseif ($action == 'create') {
+            if ($action == 'create') {
                 $data['name'] = trim(is_string($_POST['name'] ?? null) ? $_POST['name'] : '');
                 if ($data['name'] == '' || strlen($data['name']) > 100) {
                     $data['error'] = 'Enter a household name of up to 100 characters.';
@@ -242,169 +212,109 @@ class CustomerController extends Controller {
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return 'Please enter a valid email address.';
         if ($id == 0 && $password == '') return 'Please enter a password for the new member.';
         if ($password != '' && strlen($password) < 8) return 'Password must be at least 8 characters.';
-        if ($this->householdModel->emailUsed($email, $id)) return 'This email is already registered.';
         return '';
     }
 
     // ===================== SETTINGS =====================
     public function settings() {
         $this->requireCustomer();
-        $userId = $_SESSION['user_id'];
-        $data   = ['error' => '', 'pwError' => '', 'tfaError' => ''];
-        $user   = $this->settingsModel->getProfile($userId);
+        $id = (int) $_SESSION['user_id'];
+        $user = $this->settingsModel->getProfile($id);
+        if (!$user) Redirect::to('customer/logout');
 
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $form = $_POST['form'] ?? '';
-            if ($form == 'profile')  $this->handleProfileUpdate($userId, $user, $data);
-            if ($form == 'password') $this->handlePasswordUpdate($userId, $user, $data);
-            if ($form == 'tfa_on')   $this->handleTfaEnable($userId, $user, $data);
-            if ($form == 'tfa_off')  $this->handleTfaDisable($userId, $user, $data);
-        }
-
-        $data['user']   = $user;
-        $data['people'] = $_SESSION['household_id'] ? $this->householdModel->getMembers($_SESSION['household_id']) : [];
-        $data['flash']  = Flash::pullMessage('customer_flash');
-
-        $this->view('customer/settings', $data);
-    }
-
-    private function handleProfileUpdate($userId, &$user, &$data) {
-        $p = [
-            'name'     => trim($_POST['name'] ?? ''),
-            'email'    => strtolower(trim($_POST['email'] ?? '')),
-            'nic'      => strtoupper(trim($_POST['nic'] ?? '')),
-            'age'      => ($_POST['age'] ?? '') != '' ? (int) $_POST['age'] : null,
-            'gender'   => ($_POST['gender'] ?? '') != '' ? $_POST['gender'] : null,
-            'income'   => (float) ($_POST['income'] ?? 0),
-            'savings'  => (float) ($_POST['savings'] ?? 0),
-            'currency' => CURRENCY_CODE,
-            'photo'    => null,
-        ];
-
-        $error = $this->checkProfile($userId, $p);
-        if ($error != '') {
-            $data['error'] = $error;
-            $user = array_merge($user, $p, [
-                'monthly_income'     => $p['income'],
-                'financial_goals'    => $p['savings'],
-                'preferred_currency' => $p['currency'],
-            ]);
-            return;
-        }
-
-        $p['photo'] = $this->savePhoto($_FILES['photo'] ?? null);
-        $this->settingsModel->updateProfile($userId, $p);
-        $_SESSION['user_name'] = $p['name'];
-        if ($p['photo']) $_SESSION['user_photo'] = CustomerSession::photoUrl($p['photo']);
-        if (CustomerSession::isHead()) {
-            $this->budgetModel->setSavingsGoal($_SESSION['household_id'], $p['savings']);
-        }
-
-        $msg = (!$p['photo'] && !empty($_FILES['photo']['name']))
-            ? 'Profile saved, but the photo was not: use a JPG, PNG or WEBP image under 2 MB.'
-            : 'Your profile has been saved.';
-        Flash::set('customer_flash', $msg, 'success');
-        Redirect::to('customer/settings');
-    }
-
-    private function handlePasswordUpdate($userId, $user, &$data) {
-        $current = $_POST['current'] ?? '';
-        $new     = $_POST['new'] ?? '';
-
-        if (!password_verify($current, $user['password_hash'])) {
-            $data['pwError'] = 'Current password is incorrect.';
-        } elseif (strlen($new) < 8) {
-            $data['pwError'] = 'New password must be at least 8 characters.';
-        } elseif ($new != ($_POST['confirm'] ?? '')) {
-            $data['pwError'] = 'New passwords do not match.';
-        } else {
-            $this->settingsModel->updatePassword($userId, $new);
-            Flash::set('customer_flash', 'Your password has been changed.', 'success');
+            $error = 'Please select a valid settings action.';
+            if ($form === 'profile') {
+                $name = is_string($_POST['name'] ?? null) ? trim($_POST['name']) : '';
+                $error = 'Enter a full name of up to 100 characters.';
+                if ($name !== '' && mb_strlen($name) <= 100) {
+                    $error = 'Could not save your name.';
+                    if ($this->settingsModel->updateName($id, $name)) {
+                        $_SESSION['user_name'] = $name;
+                        $error = '';
+                    }
+                }
+            } elseif ($form === 'photo') {
+                $error = $this->savePhoto($id, $user['profile_picture_url']);
+            } elseif ($form === 'password') {
+                $current = $_POST['current_password'] ?? '';
+                $error = 'Current password is incorrect.';
+                if (is_string($current) && password_verify($current, $user['password_hash'])) {
+                    $error = $this->changePassword($user);
+                }
+            }
+            Flash::set('customer_flash', $error ?: 'Your changes have been saved.', $error ? 'error' : 'success');
             Redirect::to('customer/settings');
         }
+
+        $this->view('customer/settings', [
+            'name' => $user['name'],
+            'email' => $user['email'],
+            'photo' => CustomerSession::photoUrl($user['profile_picture_url']),
+            'flash' => Flash::pull('customer_flash'),
+            'flash_type' => Flash::pull('customer_flash_type', 'success')
+        ]);
     }
 
-    private function handleTfaEnable($userId, $user, &$data) {
-        $pin = $_POST['pin'] ?? '';
-        if (!password_verify($_POST['password'] ?? '', $user['password_hash'])) {
-            $data['tfaError'] = 'Current password is incorrect.';
-        } elseif (!preg_match('/^[0-9]{6}$/', $pin)) {
-            $data['tfaError'] = 'The PIN must be exactly 6 digits.';
-        } elseif (in_array($pin, ['123456', '654321']) || preg_match('/^(\d)\1{5}$/', $pin)) {
-            $data['tfaError'] = 'This PIN is too easy to guess. Choose another one.';
-        } elseif ($pin != ($_POST['pin_confirm'] ?? '')) {
-            $data['tfaError'] = 'The two PINs do not match.';
-        } else {
-            $this->settingsModel->enableTwoFactor($userId, $pin);
-            Flash::set('customer_flash', 'Two-factor authentication is on. Forgot Password will now ask for your PIN.', 'success');
-            Redirect::to('customer/settings');
+    private function savePhoto(int $id, $previous): string {
+        $file = $_FILES['photo'] ?? [];
+        $tmp = $file['tmp_name'] ?? '';
+        if (($file['error'] ?? null) !== UPLOAD_ERR_OK || !is_string($tmp) || !is_uploaded_file($tmp)
+            || filesize($tmp) > 2 * 1024 * 1024) {
+            return 'Choose a photo up to 2 MB.';
         }
-    }
-
-    private function handleTfaDisable($userId, $user, &$data) {
-        if (!password_verify($_POST['password'] ?? '', $user['password_hash'])) {
-            $data['tfaError'] = 'Current password is incorrect.';
-            return;
+        $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
+        $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+        $image = @getimagesize($tmp);
+        $extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+        if ($extension === 'jpeg') $extension = 'jpg';
+        if (!isset($types[$mime]) || $extension !== $types[$mime] || ($image['mime'] ?? '') !== $mime) {
+            return 'Choose a JPG, PNG, GIF or WebP image.';
         }
-        $this->settingsModel->disableTwoFactor($userId);
-        Flash::set('customer_flash', 'Two-factor authentication is off.', 'success');
-        Redirect::to('customer/settings');
+        $dir = APPROOT . '/../public/assets/img/avatars/';
+        $filename = 'u' . $id . '_' . bin2hex(random_bytes(16)) . '.' . $types[$mime];
+        if (!is_writable($dir) || !move_uploaded_file($tmp, $dir . $filename)) {
+            return 'Could not store your photo. Please try again.';
+        }
+        try {
+            $saved = $this->settingsModel->updatePhoto($id, $filename);
+        } catch (PDOException $e) {
+            error_log('Customer photo update failed: ' . $e->getMessage());
+            $saved = false;
+        }
+        if (!$saved) {
+            unlink($dir . $filename);
+            return 'Could not save your photo. Please try again.';
+        }
+        $_SESSION['user_photo'] = CustomerSession::photoUrl($filename);
+        // Only clean up app-generated filenames belonging to this user. Leave shared paths alone.
+        if (is_string($previous) && preg_match('/^u' . $id . '_(?:[0-9]{10}_[a-f0-9]{6}|[a-f0-9]{32})\.(?:jpe?g|png|gif|webp)$/D', $previous)
+            && is_file($dir . $previous) && !is_link($dir . $previous)) {
+            unlink($dir . $previous);
+        }
+        return '';
     }
 
-    private function checkProfile($userId, $p) {
-        if ($p['name'] == '' || $p['email'] == '') return 'Name and email cannot be empty.';
-        if (!filter_var($p['email'], FILTER_VALIDATE_EMAIL)) return 'Please enter a valid email address.';
-        if ($p['age'] !== null && ($p['age'] < 13 || $p['age'] > 120)) return 'Age must be between 13 and 120.';
-        if ($p['gender'] !== null && !in_array($p['gender'], ['male', 'female', 'other', 'prefer_not_to_say'])) return 'Please select a gender.';
-        if ($p['income'] < 0 || $p['savings'] < 0) return 'Income and savings goal cannot be negative.';
-        if ($this->householdModel->emailUsed($p['email'], $userId)) return 'This email is already registered.';
+    private function changePassword(array $user): string {
+        $new = $_POST['new_password'] ?? '';
+        if (!is_string($new) || mb_strlen($new) < 8 || strlen($new) > 72 || strpos($new, "\0") !== false) {
+            return 'Use at least 8 characters and no more than 72 bytes.';
+        }
+        if ($new !== ($_POST['confirm_password'] ?? null)) return 'New passwords do not match.';
+        if (password_verify($new, $user['password_hash'])) return 'Choose a different password.';
+        if (!$this->settingsModel->updatePassword($user['id'], $user['password_hash'], $new)) {
+            return 'Could not change your password. Please try again.';
+        }
+        unset($_SESSION['reset_challenge']);
+        session_regenerate_id(true);
         return '';
     }
 
     // ===================== FORGOT PASSWORD =====================
     public function forgot() {
-        $data = ['step' => 'email', 'email' => '', 'error' => ''];
-
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $step = $_POST['step'] ?? 'email';
-
-            if ($step == 'email' || $step == 'pin') {
-                $email = strtolower(trim($_POST['email'] ?? ''));
-                $data['email'] = $email;
-                $user = $this->authModel->findByEmail($email);
-
-                if (!$user) {
-                    $data['error'] = 'No account was found with this email.';
-                } elseif ($this->authModel->isResetBlocked($user['id'])) {
-                    $data['error'] = 'Too many wrong PINs. Please try again in 15 minutes.';
-                } elseif ($user['two_factor_enabled'] && $step == 'email') {
-                    $data['step'] = 'pin';
-                } elseif ($user['two_factor_enabled'] && !password_verify($_POST['pin'] ?? '', $user['two_factor_pin_hash'])) {
-                    $this->authModel->addWrongPin($user['id']);
-                    $data['step']  = 'pin';
-                    $data['error'] = 'The security PIN is incorrect.';
-                } else {
-                    $_SESSION['reset_user_id'] = $user['id'];
-                    $data['step'] = 'password';
-                }
-            }
-
-            if ($step == 'password' && isset($_SESSION['reset_user_id'])) {
-                $new = $_POST['new'] ?? '';
-                if (strlen($new) < 8) {
-                    $data['error'] = 'Password must be at least 8 characters.';
-                } elseif ($new != ($_POST['confirm'] ?? '')) {
-                    $data['error'] = 'The passwords do not match.';
-                } else {
-                    $this->settingsModel->updatePassword($_SESSION['reset_user_id'], $new);
-                    unset($_SESSION['reset_user_id']);
-                    Redirect::to('customer/login?reset=1');
-                }
-                $data['step'] = 'password';
-            }
-        }
-
-        $this->view('customer/forgot-password', $data);
+        require_once APPROOT . '/Controllers/EmailController.php';
+        (new EmailController())->forgot('customer');
     }
 
     // ===================== BUDGETS =====================

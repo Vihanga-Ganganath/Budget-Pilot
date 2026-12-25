@@ -68,14 +68,12 @@ $formatDate = function($value) {
                             <div style="display:flex;gap:6px;flex-wrap:wrap;">
                                 <a class="btn" href="<?= URLROOT ?>/supplier/promotions?edit=<?= (int)$promo['id'] ?>">Edit</a>
                                 <form method="POST" action="<?= URLROOT ?>/supplier/promotions">
-                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
                                     <input type="hidden" name="action" value="toggle">
                                     <input type="hidden" name="promotion_id" value="<?= (int)$promo['id'] ?>">
                                     <input type="hidden" name="is_active" value="<?= $isActive ? 0 : 1 ?>">
                                     <button class="btn" type="submit"><?= $isActive ? 'Pause' : 'Activate' ?></button>
                                 </form>
                                 <form method="POST" action="<?= URLROOT ?>/supplier/promotions" onsubmit="return confirm('Delete this promotion?')">
-                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
                                     <input type="hidden" name="action" value="delete">
                                     <input type="hidden" name="promotion_id" value="<?= (int)$promo['id'] ?>">
                                     <button class="btn" type="submit">Delete</button>
@@ -95,7 +93,6 @@ $formatDate = function($value) {
         <h2 class="section-title"><?= $editing ? 'Edit Promotion' : 'Create Promotion' ?></h2>
         <p class="section-sub">Offers apply automatically to selected products. The best eligible discount wins. For Buy X Get Y, customers add X + Y packs of the same product.</p>
         <form method="POST" action="<?= URLROOT ?>/supplier/promotions" style="margin-top:16px;">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
             <input type="hidden" name="action" value="<?= $editing ? 'update' : 'create' ?>">
             <?php if ($editing): ?><input type="hidden" name="promotion_id" value="<?= (int)$editing['id'] ?>"><?php endif; ?>
 

@@ -48,43 +48,28 @@ if (!$initials) $initials = strtoupper(substr($userRole, 0, 1));
       <a class="icon-btn notification-icon-link" data-unread-url="<?php echo htmlspecialchars(URLROOT . '/notification/count', ENT_QUOTES, 'UTF-8'); ?>" href="<?php echo URLROOT; ?>/admin/notifications" aria-label="Notifications"><span class="topbar-notification-count" aria-live="polite"<?= $topbarUnreadCount > 0 ? '' : ' hidden' ?>><?= $topbarUnreadCount > 99 ? '99+' : $topbarUnreadCount ?></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
       </a>
-      <a class="icon-btn" href="<?php echo URLROOT; ?>/admin/settings" aria-label="Settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-      </a>
     <?php elseif ($userRole === 'supplier'): ?>
       <a class="icon-btn notification-icon-link" data-unread-url="<?php echo htmlspecialchars(URLROOT . '/notification/count', ENT_QUOTES, 'UTF-8'); ?>" href="<?php echo URLROOT; ?>/supplier/notifications" aria-label="Notifications"><span class="topbar-notification-count" aria-live="polite"<?= $topbarUnreadCount > 0 ? '' : ' hidden' ?>><?= $topbarUnreadCount > 99 ? '99+' : $topbarUnreadCount ?></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
-      </a>
-      <a class="icon-btn" href="<?php echo URLROOT; ?>/supplier/catalog" aria-label="Product catalog">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
       </a>
     <?php else: ?>
       <a class="icon-btn notification-icon-link" data-unread-url="<?php echo htmlspecialchars(URLROOT . '/notification/count', ENT_QUOTES, 'UTF-8'); ?>" href="<?php echo URLROOT; ?>/customer/notifications" aria-label="Notifications"><span class="topbar-notification-count" aria-live="polite"<?= $topbarUnreadCount > 0 ? '' : ' hidden' ?>><?= $topbarUnreadCount > 99 ? '99+' : $topbarUnreadCount ?></span>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
       </a>
-      <a class="icon-btn" href="<?php echo URLROOT; ?>/customer/cart" aria-label="Shopping cart">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1.6"/><circle cx="19" cy="21" r="1.6"/><path d="M2.5 3h2.2l2.6 12.4a1.6 1.6 0 0 0 1.6 1.3h8.9a1.6 1.6 0 0 0 1.6-1.3L21 7H6"/></svg>
-      </a>
     <?php endif; ?>
 
-    <!-- Profile Circle & Dropdown -->
-    <div class="appbar__profile" id="topbarProfileDropdownBtn">
+    <?php
+    $settingsPath = [
+        'admin' => '/admin/settings',
+        'supplier' => '/supplier/settings',
+        'customer' => '/customer/settings',
+    ][$userRole] ?? '/customer/settings';
+    ?>
+    <a class="appbar__profile" href="<?= htmlspecialchars(URLROOT . $settingsPath, ENT_QUOTES, 'UTF-8') ?>" aria-label="Settings">
       <?php $userPhoto = $_SESSION['user_photo'] ?? ''; // set at customer login / settings ?>
       <span class="appbar__avatar has-bg" title="<?php echo htmlspecialchars($userName); ?>" aria-hidden="true" style="<?php echo $userPhoto ? "background-image:url('" . htmlspecialchars($userPhoto) . "')" : ''; ?>">
         <?php echo $userPhoto ? '' : htmlspecialchars($initials); ?>
       </span>
-      <div id="topbarProfilePanel" class="dropdown-panel">
-          <div class="dropdown-header"><?php echo htmlspecialchars($userName); ?></div>
-          <?php if ($userRole === 'admin'): ?>
-            <a href="<?php echo URLROOT; ?>/admin/settings" class="dropdown-item">Settings</a>
-            <a href="<?php echo URLROOT; ?>/admin/logout" class="dropdown-item dropdown-item--danger">Logout</a>
-          <?php elseif ($userRole === 'supplier'): ?>
-            <a href="<?php echo URLROOT; ?>/supplier/logout" class="dropdown-item dropdown-item--danger">Logout</a>
-          <?php else: ?>
-            <a href="<?php echo URLROOT; ?>/customer/settings" class="dropdown-item">Settings</a>
-            <a href="<?php echo URLROOT; ?>/customer/logout" class="dropdown-item dropdown-item--danger">Logout</a>
-          <?php endif; ?>
-      </div>
-    </div>
+    </a>
   </div>
 </header>

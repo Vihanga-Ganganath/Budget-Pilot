@@ -71,10 +71,10 @@ class BudgetModel {
 
     // ===================== CATEGORIES =====================
 
-    // The plan categories with their suggested % (transaction_categories.suggested_percent).
+    // Active global expense categories for budgets and expense entry.
     public function getCategories() {
         return $this->db->query(
-            "SELECT id, name, suggested_percent FROM transaction_categories
+            "SELECT id, name FROM transaction_categories
              WHERE household_id IS NULL AND type = 'expense' AND is_active = 1
              ORDER BY id"
         )->fetchAll(PDO::FETCH_ASSOC);
@@ -191,7 +191,7 @@ class BudgetModel {
 
     /**
      * Fetch allocated Grocery Budget for this month for a given household.
-     * Checks custom saved limits first; falls back to suggested % or default.
+     * Prefer a saved limit, then use the existing cart fallback.
      *
      * @param int|null $householdId
      * @return float
@@ -235,11 +235,7 @@ class BudgetModel {
 
         $available = max(0, $totalIncome - $goalAmount);
 
-        $catStmt = $this->db->query("SELECT suggested_percent FROM transaction_categories WHERE name LIKE '%Grocer%' LIMIT 1");
-        $percent = (float)($catStmt ? $catStmt->fetchColumn() : 30);
-        if ($percent <= 0) $percent = 30;
-
-        $suggestedGrocery = round($available * ($percent / 100), 2);
+        $suggestedGrocery = round($available * 0.30, 2);
 
         return $suggestedGrocery > 0 ? $suggestedGrocery : 150.00;
     }
@@ -385,7 +381,7 @@ class BudgetModel {
                     b.category_name,
                     b.category, b.custom_name, b.amount, b.budget_month, 
                     b.due_date, b.penalty_rate, b.duration_months, b.penalty_applied, b.is_paid,
-                    b.suggested_percent, raw.penalty_amount, l.id AS loan_id, l.principal_amount,
+                   raw.penalty_amount, l.id AS loan_id, l.principal_amount,
                     l.interest_rate, l.start_date, l.remaining_balance, l.status,
                     l.duration_months AS loan_term,
                     (SELECT COUNT(*) FROM loan_payments lp WHERE lp.loan_id = l.id) AS payment_count
@@ -475,9 +471,7 @@ class BudgetModel {
         $isLoan = $budget['loan_id'] || strtolower(trim($budget['category_name'] ?? '')) === 'loan';
         if ($isLoan && !$allowLoans) return false;
         if ($budget['loan_id']) {
-            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || empty($_SESSION['loan_csrf'])
-                || !is_string($_POST['loan_csrf'] ?? null)
-                || !hash_equals($_SESSION['loan_csrf'], $_POST['loan_csrf'])) return false;
+            if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') return false;
             $amount = $_POST['loan_amount'][$budgetId] ?? null;
             if (!is_string($amount)) return false;
             try {

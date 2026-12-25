@@ -19,7 +19,6 @@ require APPROOT . '/Views/shared/header.php';
             <form method="POST"
                 enctype="multipart/form-data"
                 action="<?php echo URLROOT; ?>/supplier/editProduct/<?php echo $product['id']; ?>">
-                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken'] ?? '') ?>">
 
                 <!-- Product Name -->
                 <div class="edit-product-group">

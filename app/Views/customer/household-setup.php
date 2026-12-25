@@ -17,7 +17,6 @@
         <p class="household-role-note">You become the account holder. You manage the budget and the people in it.</p>
         <form action="<?php echo URLROOT; ?>/customer/householdSetup" method="post">
             <input type="hidden" name="action" value="create">
-            <input type="hidden" name="household_csrf" value="<?php echo htmlspecialchars($_SESSION['household_csrf']); ?>">
             <div class="household-modal-field">
                 <label class="household-modal-label" for="householdName">Household name</label>
                 <input type="text" id="householdName" name="name" maxlength="100" required value="<?php echo htmlspecialchars($data['name']); ?>" class="household-modal-input">
@@ -31,7 +30,6 @@
         <p class="household-role-note">Ask the account holder for the code on their Household page. You join as a member.</p>
         <form action="<?php echo URLROOT; ?>/customer/householdSetup" method="post">
             <input type="hidden" name="action" value="join">
-            <input type="hidden" name="household_csrf" value="<?php echo htmlspecialchars($_SESSION['household_csrf']); ?>">
             <div class="household-modal-field">
                 <label class="household-modal-label" for="householdCode">Household code</label>
                 <input type="text" id="householdCode" name="code" maxlength="12" required autocomplete="off" placeholder="ABCD-2345" value="<?php echo htmlspecialchars($data['code']); ?>" class="household-modal-input">

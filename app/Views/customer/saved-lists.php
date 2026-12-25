@@ -3,7 +3,6 @@ $lists = $data['lists'];
 $escapeList = static fn($value) => htmlspecialchars((string)$value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $listEndpoint = URLROOT . '/cart/savedList';
 $listFields = static function (string $action, int $id = 0) use ($escapeList) { ?>
-    <input type="hidden" name="cart_csrf" value="<?= $escapeList($_SESSION['cart_csrf']) ?>">
     <input type="hidden" name="action" value="<?= $escapeList($action) ?>">
     <input type="hidden" name="list_id" value="<?= $id ?>">
 <?php }; ?>

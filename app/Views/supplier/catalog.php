@@ -144,10 +144,6 @@ $totalProducts = count($productIds);
       action="<?= URLROOT ?>/supplier/deleteProduct/<?= (int)$product['id'] ?>"
       onsubmit="return confirm('Are you sure you want to delete this product?');">
 
-    <input type="hidden"
-           name="csrf_token"
-           value="<?= htmlspecialchars($data['csrfToken']) ?>">
-
     <button type="submit" class="btn">
         Delete
     </button>

@@ -32,7 +32,6 @@ $history = $data['priceHistory'] ?? [];
         <div style="display:grid;gap:14px;margin-top:18px;">
             <?php foreach ($variants as $variant): ?>
                 <form method="POST" action="<?= URLROOT ?>/supplier/manage_pricing" class="card" style="padding:16px;border:1px solid #E2E8F0;">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
                     <input type="hidden" name="variant_id" value="<?= (int)$variant['variant_id'] ?>">
                     <input type="hidden" name="action" value="update_variant">
                     <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">

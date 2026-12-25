@@ -20,7 +20,7 @@ Supplier files updated:
 Main integration points:
 - The Supplier controller retains the newer project's SecurityAudit login logging.
 - Product categories are loaded from product_categories; no hardcoded category IDs are used.
-- Add/Edit/Delete and pricing/promotions/verification POST actions use the Supplier CSRF token.
+- Product, pricing, promotion and verification changes require an authenticated supplier and POST.
 - Edit Product updates only the variant displayed by the form and logs price changes.
 - Analytics reads product_analytics_log and product_reviews. In the supplied newer application source, I found no Customer-side INSERTs into these tables, so view/cart/review metrics will stay at zero until the Customer integration records these events. The Supplier analytics page itself still loads and reports products/category counts.
 - Compliance documents are stored under storage/supplier_documents, not inside the public web directory.

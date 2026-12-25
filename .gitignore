@@ -21,6 +21,9 @@ package-lock.json
 .env
 .env.local
 .env.*.local
+/config/mail.local.php
+/config/mail.php
+/storage/logs/mail_outbox.log
 config.php  # (If this contains your MySQL passwords)
 
 # =========================
@@ -30,6 +33,8 @@ config.php  # (If this contains your MySQL passwords)
 *.sqlite
 *.db
 !init.sql
+!database/schema.sql
+!database/seed_categories.sql
 
 # =========================
 # IDEs & Editors
