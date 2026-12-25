@@ -63,7 +63,7 @@ final class CustomerSession {
     public static function signIn(array $user, CustomerSettings $settings) {
         session_regenerate_id(true);
         $_SESSION['user_id']        = $user['id'];
-        $_SESSION['user_role']      = 'customer';
+        $_SESSION['user_role']      = $user['role'];
         $_SESSION['user_name']      = $user['name'];
         $_SESSION['user_photo']     = self::photoUrl($settings->getProfile($user['id'])['profile_picture_url']);
         self::$membershipChecked = false;

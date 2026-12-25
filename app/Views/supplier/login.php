@@ -34,9 +34,11 @@
                 <p class="login-card__sub">Manage all your grocery item brands in one place.</p>
             </div>
 
-            <?php if (!empty($data['registered'])): ?>
+            <?php if (!empty($_GET['reset'])): ?>
+                <div class="login-alert login-alert--success">Password changed. Sign in with your new password.</div>
+            <?php elseif (!empty($data['registered'])): ?>
                 <div class="login-alert login-alert--success">
-                    <strong>Application submitted!</strong> Your supplier account is awaiting admin approval. You will receive access once reviewed.
+                    <strong>Email verified.</strong> You can sign in once an administrator approves your supplier account.
                 </div>
             <?php endif; ?>
 
@@ -71,7 +73,7 @@
                 <div class="form-group">
                     <div class="form-header">
                         <label for="password">Password</label>
-                        <a href="#">Forgot password?</a>
+                    <a href="<?= URLROOT ?>/email/forgot/supplier">Forgot password?</a>
                     </div>
                     <div class="input-wrapper">
                         <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
@@ -80,11 +82,6 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                         </button>
                     </div>
-                </div>
-
-                <div class="remember-row">
-                    <input type="checkbox" id="remember" name="remember" <?php echo (isset($_COOKIE['supplier_remember']) || isset($data['remember'])) ? 'checked' : ''; ?>>
-                    <label for="remember">Remember me</label>
                 </div>
 
                 <button type="submit" class="login-submit-btn">Sign In</button>

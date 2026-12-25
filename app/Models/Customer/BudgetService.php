@@ -25,10 +25,10 @@ class BudgetService {
 
         [$fixedCategories, $variableCategories] = $this->splitCategories($categories);
         $monthlyBudgets = $this->budgetModel->getMonthlyBudgets($householdId, date('Y-m-01'));
-        $fixedRows      = $this->buildFixedRows($monthlyBudgets, $fixedCategories, $available);
-        $variableRows   = $this->buildVariableRows($monthlyBudgets, $variableCategories, $available, $useSuggestion);
+        // Keep the suggestion fields for the current view. Even ?suggest=1 must preserve saved limits.
+        $fixedRows      = $this->buildFixedRows($monthlyBudgets, $fixedCategories);
+        $variableRows   = $this->buildVariableRows($monthlyBudgets, $variableCategories);
 
-        $totalPercent = array_sum(array_map(fn($c) => (float) ($c['suggested_percent'] ?? 0), $categories));
         $totalPlanned = array_sum(array_column($fixedRows, 'limit')) + array_sum(array_column($variableRows, 'limit'));
 
         return [
@@ -37,7 +37,7 @@ class BudgetService {
             'savings_goal'       => $savings,
             'available_to_spend' => $available,
             'total_planned'      => $totalPlanned,
-            'total_percent'      => $totalPercent,
+            'total_percent'      => 0,
             'total_spent'        => 0.00,
             'incomes'            => $incomes,
             'extras'             => $extras,
@@ -91,7 +91,7 @@ class BudgetService {
         return [$fixed, $variable];
     }
 
-    private function buildFixedRows($monthlyBudgets, $fixedCategories, $available) {
+    private function buildFixedRows($monthlyBudgets, $fixedCategories) {
         $rows = [];
         $coveredBase = [];
 
@@ -107,7 +107,7 @@ class BudgetService {
                 'category_name'   => $name,
                 'custom_name'     => $b['custom_name'] ?? '',
                 'limit'           => (float) $b['amount'],
-                'suggested'       => round($available * (($b['suggested_percent'] ?? 0) / 100), 2),
+                'suggested'       => 0.00,
                 'due_date'        => $b['due_date'] ?? '',
                 'penalty_rate'    => (float) ($b['penalty_rate'] ?? 0.00),
                 'duration_months' => !empty($b['duration_months']) ? (int) $b['duration_months'] : null,
@@ -145,7 +145,7 @@ class BudgetService {
                 'category_name'   => $fc['name'],
                 'custom_name'     => '',
                 'limit'           => 0.00,
-                'suggested'       => round($available * ((float) $fc['suggested_percent'] / 100), 2),
+                'suggested'       => 0.00,
                 'due_date'        => '',
                 'penalty_rate'    => 0.00,
                 'duration_months' => null,
@@ -157,7 +157,7 @@ class BudgetService {
         return $rows;
     }
 
-    private function buildVariableRows($monthlyBudgets, $variableCategories, $available, $useSuggestion) {
+    private function buildVariableRows($monthlyBudgets, $variableCategories) {
         $saved = [];
         foreach ($monthlyBudgets as $b) {
             $name = $b['category_name'] ?: $b['category'];
@@ -166,17 +166,15 @@ class BudgetService {
 
         $rows = [];
         foreach ($variableCategories as $catId => $vc) {
-            $percent   = (float) $vc['suggested_percent'];
-            $suggested = round($available * $percent / 100, 2);
             $row       = $saved[$catId] ?? null;
             $rows[]    = [
                 'budget_id'   => $row ? (int) $row['budget_id'] : 0,
                 'id'          => $catId,
                 'category_id' => $catId,
                 'name'        => $vc['name'],
-                'percent'     => $percent,
-                'suggested'   => $suggested,
-                'limit'       => (!$useSuggestion && $row) ? (float) $row['amount'] : $suggested,
+                'percent'     => 0,
+                'suggested'   => 0.00,
+                'limit'       => (float) ($row['amount'] ?? 0),
             ];
         }
         return $rows;

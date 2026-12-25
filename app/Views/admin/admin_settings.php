@@ -6,7 +6,6 @@ $avatarUrl = $data['avatar_url'] ?? '';
 $adminName = $data['profile']->name;
 $adminEmail = $data['profile']->email;
 $adminInitial = mb_strtoupper(mb_substr($adminName, 0, 1));
-$csrf = $esc($data['csrf']);
 ?>
 <header class="content-header">
     <div class="header-left">
@@ -44,35 +43,19 @@ $csrf = $esc($data['csrf']);
             <div class="avatar-actions-wrap">
                 <div class="avatar-actions">
                     <button type="button" class="btn btn-outline-navy btn-sm" id="changePhotoBtn">Upload Photo</button>
-                    <?php if ($avatarUrl): ?>
-                        <form method="post" action="<?= URLROOT ?>/admin/deleteAvatar" onsubmit="return confirm('Remove your profile picture?')">
-                            <input type="hidden" name="csrf" value="<?= $csrf ?>">
-                            <button type="submit" class="btn btn-reject btn-sm">Remove Photo</button>
-                        </form>
-                    <?php endif; ?>
                 </div>
                 <p class="settings-field-hint">JPG, PNG, GIF or WebP. Up to 2 MB.</p>
             </div>
         </div>
 
         <form method="post" action="<?= URLROOT ?>/admin/updateProfile">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
             <div class="form-field-group">
                 <label for="profile-name-input">Full Name</label>
                 <input type="text" id="profile-name-input" name="name" value="<?= $esc($adminName) ?>" required maxlength="100" autocomplete="name">
             </div>
             <div class="form-field-group">
                 <label for="profile-email-input">Email Address</label>
-                <input type="email" id="profile-email-input" name="email" value="<?= $esc($adminEmail) ?>" required maxlength="150" autocomplete="email">
-            </div>
-            <div class="form-field-group">
-                <label for="profile-role-input">Role / Title</label>
-                <input type="text" id="profile-role-input" value="System Administrator" disabled>
-            </div>
-            <div class="form-field-group">
-                <label for="profile-password-input">Current Password</label>
-                <input type="password" id="profile-password-input" name="profile_password" autocomplete="current-password" aria-describedby="email-password-hint">
-                <p class="settings-field-hint" id="email-password-hint">Required only if you change your email address.</p>
+                <input type="email" id="profile-email-input" value="<?= $esc($adminEmail) ?>" readonly>
             </div>
             <button class="btn btn-navy btn-sm" id="save-profile-btn" type="submit">Save Profile</button>
         </form>
@@ -83,7 +66,6 @@ $csrf = $esc($data['csrf']);
         <p class="page-subtitle settings-card-subtitle">Change the password for your admin account.</p>
 
         <form method="post" action="<?= URLROOT ?>/admin/updatePassword">
-            <input type="hidden" name="csrf" value="<?= $csrf ?>">
             <div class="form-field-group">
                 <label for="current-password-input">Current Password</label>
                 <input type="password" id="current-password-input" name="current_password" required autocomplete="current-password">
@@ -118,11 +100,9 @@ $csrf = $esc($data['csrf']);
 </div>
 
 <form method="post" action="<?= URLROOT ?>/admin/uploadAvatar" enctype="multipart/form-data" id="avatarUploadForm" class="avatar-hidden-input">
-    <input type="hidden" name="csrf" value="<?= $csrf ?>">
     <input type="file" id="avatarFileInput" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp">
 </form>
 
-<script src="<?= URLROOT ?>/public/js/admin/admin.js?v=<?= filemtime(APPROOT . '/../public/js/admin/admin.js') ?>"></script>
 <script>
 (function () {
     const fileInput = document.getElementById('avatarFileInput');
@@ -132,16 +112,6 @@ $csrf = $esc($data['csrf']);
     const confirmBtn = document.getElementById('previewConfirm');
     const cancelBtn = document.getElementById('previewCancel');
     const changeBtn = document.getElementById('changePhotoBtn');
-    const emailInput = document.getElementById('profile-email-input');
-    const profilePassword = document.getElementById('profile-password-input');
-    const originalEmail = emailInput.value;
-
-    function checkEmailChange() {
-        profilePassword.required = emailInput.value.trim() !== originalEmail;
-    }
-    emailInput.addEventListener('input', checkEmailChange);
-    checkEmailChange();
-
     changeBtn.addEventListener('click', function () { fileInput.click(); });
     function closePreview() {
         overlay.classList.remove('show');

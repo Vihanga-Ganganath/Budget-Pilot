@@ -213,9 +213,7 @@ class CartController extends Controller {
     private function requireCartPost(): int {
         $this->requireShopper();
         $user = CustomerSession::requireCustomer();
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST' || empty($_SESSION['cart_csrf'])
-            || !is_string($_POST['cart_csrf'] ?? null)
-            || !hash_equals($_SESSION['cart_csrf'], $_POST['cart_csrf'])) {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             Flash::set('cart_flash', 'Refresh the cart and try again.', 'error');
             Redirect::to('cart');
         }

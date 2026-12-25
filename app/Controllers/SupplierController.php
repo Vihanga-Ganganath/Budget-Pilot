@@ -29,10 +29,11 @@ class SupplierController extends Controller {
         ];
 
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $email    = trim($_POST['email'] ?? '');
-            $password = $_POST['password'] ?? '';
+            $email = is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '';
+            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
 
             $result = $this->userModel->login($email, $password, 'supplier');
+            if (($result['error'] ?? '') === 'verify_email') $this->beginEmailVerification($email, 'supplier');
             $this->model('SecurityAudit')->record($email, 'supplier', (bool)($result && !isset($result['error'])), $result['id'] ?? null);
 
             if (is_array($result) && isset($result['error'])) {
@@ -44,6 +45,7 @@ class SupplierController extends Controller {
                 }
             } elseif ($result) {
                 // Successful login — set session
+                session_regenerate_id(true);
                 $_SESSION['user_id']    = $result['id'];
                 $_SESSION['user_email'] = $result['email'];
                 $_SESSION['user_name']  = $result['name'];
@@ -68,87 +70,46 @@ class SupplierController extends Controller {
     // ─── Registration ─────────────────────────────────────────────────────────
 
     public function register() {
-        $data = [
-            'errors'  => [],
-            'success' => '',
-            // Keep field values on validation failure
-            'name'         => '',
-            'email'        => '',
-            'phone'        => '',
-            'company_name' => '',
-            'description'  => '',
-            'category'     => '',
-        ];
-
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            // Sanitise inputs
-            $data['name']         = trim($_POST['name']         ?? '');
-            $data['email']        = trim($_POST['email']        ?? '');
-            $data['phone']        = trim($_POST['phone']        ?? '');
-            $data['company_name'] = trim($_POST['company_name'] ?? '');
-            $data['description']  = trim($_POST['description']  ?? '');
-            $data['category']     = trim($_POST['category']     ?? '');
-            $password             = $_POST['password']          ?? '';
-            $password_confirm     = $_POST['password_confirm']  ?? '';
-            $terms                = isset($_POST['terms']);
-
-            // ── Validation ────────────────────────────────────────────────────
-            if (empty($data['name'])) {
-                $data['errors']['name'] = 'Full name is required.';
+        $data = ['company_name' => '', 'email' => '', 'description' => '', 'errors' => []];
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            foreach (['company_name', 'email', 'description'] as $key) {
+                $data[$key] = is_string($_POST[$key] ?? null) ? trim($_POST[$key]) : '';
+            }
+            $data['email'] = strtolower($data['email']);
+            $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+            $confirm = is_string($_POST['password_confirm'] ?? null) ? $_POST['password_confirm'] : '';
+            if ($data['company_name'] === '' || mb_strlen($data['company_name']) > 100) {
+                $data['errors'][] = 'Enter a company or brand name of up to 100 characters.';
+            }
+            if (strlen($data['email']) > 150 || !filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+                $data['errors'][] = 'Enter a valid business email address.';
+            } elseif ($this->userModel->emailExists($data['email'])) {
+                $data['errors'][] = 'This email is already registered.';
+            }
+            if (strlen($data['description']) > 65535) {
+                $data['errors'][] = 'Please shorten the business description.';
+            }
+            if (mb_strlen($password) < 8) {
+                $data['errors'][] = 'Use at least 8 characters for your password.';
+            } elseif ($password !== $confirm) {
+                $data['errors'][] = 'Passwords do not match.';
             }
 
-            if (empty($data['email'])) {
-                $data['errors']['email'] = 'Email address is required.';
-            } elseif (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
-                $data['errors']['email'] = 'Please enter a valid email address.';
-            } elseif ($this->userModel->emailExistsForRole($data['email'], 'supplier')) {
-                $data['errors']['email'] = 'This email is already registered as a supplier.';
-            }
-
-            if (empty($password)) {
-                $data['errors']['password'] = 'Password is required.';
-            } elseif (strlen($password) < 8) {
-                $data['errors']['password'] = 'Password must be at least 8 characters.';
-            } elseif ($password !== $password_confirm) {
-                $data['errors']['password'] = 'Passwords do not match.';
-            }
-
-            if (empty($data['company_name'])) {
-                $data['errors']['company_name'] = 'Company / brand name is required.';
-            }
-
-            if (empty($data['category'])) {
-                $data['errors']['category'] = 'Please select a business category.';
-            }
-
-            if (!$terms) {
-                $data['errors']['terms'] = 'You must agree to the Terms of Service.';
-            }
-
-            // ── Save if valid ─────────────────────────────────────────────────
-            if (empty($data['errors'])) {
-                $registerData = [
-                    'name'          => $data['name'],
-                    'email'         => $data['email'],
+            if (!$data['errors']) {
+                $result = $this->userModel->registerSupplier([
+                    'company_name' => $data['company_name'],
+                    'email' => $data['email'],
                     'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                    'phone'         => $data['phone'],
-                    'company_name'  => $data['company_name'],
-                    'description'   => $data['description'],
-                ];
-
-                $result = $this->userModel->registerSupplier($registerData);
-
+                    'description' => $data['description'],
+                ]);
                 if ($result === true) {
-                    // Redirect to login with success notice
-                    Redirect::to('supplier/login?registered=1');
-                } elseif ($result === 'duplicate') {
-                    $data['errors']['email'] = 'This email is already registered as a supplier.';
-                } else {
-                    $data['errors']['general'] = 'Something went wrong. Please try again later.';
+                    $this->beginEmailVerification($data['email'], 'supplier');
                 }
+                $data['errors'][] = $result === 'duplicate'
+                    ? 'This email is already registered.'
+                    : 'Could not submit your application. Please try again.';
             }
         }
-
         $this->view('supplier/register', $data);
     }
 
@@ -175,7 +136,6 @@ public function catalog() {
 
     $data = [
         'products' => $this->productModel->getProductsBySupplier($supplierId),
-        'csrfToken' => $this->supplierCsrfToken()
     ];
 
     $this->view('supplier/catalog', $data);
@@ -198,7 +158,6 @@ public function catalog() {
         $categories = $this->productModel->getProductCategories();
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->requireSupplierCsrf('editProduct/' . $productId . '?status=csrf_error');
 
             $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
             $priceRaw = $_POST['price'] ?? '';
@@ -247,7 +206,6 @@ public function catalog() {
         $data = [
             'product' => $product,
             'categories' => $categories,
-            'csrfToken' => $this->supplierCsrfToken(),
             'status' => $_GET['status'] ?? ''
         ];
         $this->view('supplier/edit-product', $data);
@@ -263,8 +221,6 @@ public function deleteProduct($id = null) {
         exit('Method Not Allowed');
     }
 
-    // Verify CSRF token
-    $this->requireSupplierCsrf('catalog?status=csrf_error');
 
     $productId = filter_var($id, FILTER_VALIDATE_INT);
 
@@ -294,7 +250,6 @@ public function deleteProduct($id = null) {
             http_response_code(405);
             exit('Method Not Allowed');
         }
-        $this->requireSupplierCsrf('addProduct?status=csrf_error');
 
         $categories = $this->productModel->getProductCategories();
         $categoryId = filter_var($_POST['category_id'] ?? null, FILTER_VALIDATE_INT);
@@ -370,26 +325,6 @@ public function deleteProduct($id = null) {
         return (int)$_SESSION['user_id'];
     }
 
-    private function supplierCsrfToken() {
-        if (empty($_SESSION['supplier_csrf_token'])) {
-            $_SESSION['supplier_csrf_token'] = bin2hex(random_bytes(32));
-        }
-        return $_SESSION['supplier_csrf_token'];
-    }
-
-    private function verifySupplierCsrfToken() {
-        $submitted = $_POST['csrf_token'] ?? '';
-        return isset($_SESSION['supplier_csrf_token'])
-            && is_string($submitted)
-            && hash_equals($_SESSION['supplier_csrf_token'], $submitted);
-    }
-
-    private function requireSupplierCsrf(string $failurePath): void {
-        if (!$this->verifySupplierCsrfToken()) {
-            $this->supplierRedirect($failurePath);
-        }
-    }
-
     private function supplierRedirect($path) {
         Redirect::to('supplier/' . ltrim($path, '/'));
     }
@@ -450,7 +385,6 @@ public function deleteProduct($id = null) {
         $flash = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->requireSupplierCsrf('manage_pricing?status=csrf_error');
             $variantId = (int)($_POST['variant_id'] ?? 0);
             $price = $_POST['price'] ?? '';
             $reason = trim($_POST['reason'] ?? 'Supplier price update');
@@ -469,13 +403,11 @@ public function deleteProduct($id = null) {
             'updated' => 'Price was updated successfully.',
             'failed' => 'The update could not be completed. Check that the variant belongs to your account.',
             'invalid' => 'Enter a non-negative price.',
-            'csrf_error' => 'Your form session expired. Please try again.'
         ];
         $status = $_GET['status'] ?? '';
         $data = [
             'variants' => $pricing->getSupplierVariants($supplierId),
             'priceHistory' => $pricing->getSupplierPriceHistory($supplierId),
-            'csrfToken' => $this->supplierCsrfToken(),
             'flash' => $messages[$status] ?? '',
             'flashType' => $status === 'updated' ? 'success' : ($status ? 'error' : '')
         ];
@@ -545,7 +477,6 @@ public function deleteProduct($id = null) {
         $flashType = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->requireSupplierCsrf('promotions?status=csrf_error');
             $action = $_POST['action'] ?? '';
             $promotionId = (int)($_POST['promotion_id'] ?? 0);
 
@@ -580,7 +511,6 @@ public function deleteProduct($id = null) {
             'toggled' => 'Promotion status changed.',
             'deleted' => 'Promotion deleted.',
             'failed' => 'The requested promotion action could not be completed.',
-            'csrf_error' => 'Your form session expired. Please try again.'
         ];
         $status = $_GET['status'] ?? '';
         $editingPromotion = null;
@@ -604,7 +534,6 @@ public function deleteProduct($id = null) {
             'products' => $promotions->getSupplierProductsForPromotion($supplierId),
             'editingPromotion' => $editingPromotion,
             'selectedProductIds' => $selectedProductIds,
-            'csrfToken' => $this->supplierCsrfToken(),
             'flash' => $statusMessages[$status] ?? $flash,
             'flashType' => $status ? (in_array($status, ['created','updated','toggled','deleted'], true) ? 'success' : 'error') : $flashType,
             'formErrors' => $formErrors,
@@ -670,7 +599,6 @@ public function deleteProduct($id = null) {
         $flashType = '';
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $this->requireSupplierCsrf('verification?status=csrf_error');
             $action = $_POST['action'] ?? '';
             if ($action === 'update_business') {
                 $companyName = trim($_POST['company_name'] ?? '');
@@ -701,15 +629,13 @@ public function deleteProduct($id = null) {
             'document_uploaded' => 'Document uploaded successfully and sent for review.',
             'document_deleted' => 'Pending document deleted.',
             'document_delete_failed' => 'Only your own pending documents can be deleted.',
-            'csrf_error' => 'Your form session expired. Please try again.'
         ];
         $status = $_GET['status'] ?? '';
         $data = [
             'verification' => $verification->getSupplierVerificationInfo($supplierId),
             'documents' => $verification->getSupplierDocuments($supplierId),
-            'csrfToken' => $this->supplierCsrfToken(),
             'flash' => $messages[$status] ?? '',
-            'flashType' => $status && isset($messages[$status]) && !in_array($status, ['csrf_error','document_delete_failed'], true) ? 'success' : ($status ? 'error' : ''),
+            'flashType' => $status && isset($messages[$status]) && $status !== 'document_delete_failed' ? 'success' : ($status ? 'error' : ''),
             'formErrors' => $formErrors
         ];
         $this->view('supplier/verification', $data);
@@ -741,7 +667,6 @@ public function deleteProduct($id = null) {
         $this->requireSupplierSession();
         $data = [
             'categories' => $this->productModel->getProductCategories(),
-            'csrfToken' => $this->supplierCsrfToken(),
             'status' => $_GET['status'] ?? ''
         ];
         $this->view('supplier/addProduct', $data);

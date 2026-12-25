@@ -9,14 +9,12 @@
 
 <?php if (!empty($data['status'])): ?>
     <div class="card" role="status" style="margin: 14px 0; border-left: 4px solid #B91C1C;">
-        <?php if ($data['status'] === 'csrf_error'): ?>Your form session expired. Refresh the page and try again.
-        <?php else: ?>Please check the required product details and try again.<?php endif; ?>
+        Please check the required product details and try again.
     </div>
 <?php endif; ?>
 
 <section class="dashboard-card add-product-card">
     <form method="POST" action="<?php echo URLROOT; ?>/supplier/saveProduct" enctype="multipart/form-data">
-        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken'] ?? '') ?>">
         
         <div class="form-group add-product-group">
             <label class="add-product-label">Product Image</label>

@@ -7,6 +7,7 @@ class Core {
 
     public function __construct() {
         $url = $this->getUrl();
+        if (($url[0] ?? '') === 'verify-email') $url[0] = 'email';
 
         // 1. Look in the Controllers folder for the first part of the URL (e.g., 'admin')
         if (isset($url[0])) {

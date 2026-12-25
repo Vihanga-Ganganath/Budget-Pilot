@@ -93,7 +93,6 @@
         </form>
     </div>
 </div>
-<script src="<?php echo URLROOT; ?>/public/js/admin/admin.js?v=<?php echo filemtime(APPROOT . '/../public/js/admin/admin.js'); ?>"></script>
 <script>
     const modal = document.getElementById('noticeModal'),
         form = document.getElementById('noticeForm');

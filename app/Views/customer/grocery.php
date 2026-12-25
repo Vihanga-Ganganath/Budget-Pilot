@@ -1,4 +1,3 @@
-<?php $_SESSION['cart_csrf'] ??= bin2hex(random_bytes(32)); ?>
 <?php $pageCss = 'customer/grocery'; require APPROOT . '/Views/shared/header.php'; ?>
 <main class="main-content">
 <header class="content-header">
@@ -118,7 +117,6 @@
                 <div>
                     <a href="<?= URLROOT; ?>/customer/product_detail/<?= $pId ?>" class="catalog-details-link">View Details</a>
                     <form method="POST" action="<?= URLROOT; ?>/cart/add" class="m-0">
-                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                         <input type="hidden" name="product_id" value="<?= $pId ?>">
                         <input type="hidden" name="quantity" value="1">
                         <button type="submit" class="btn catalog-add-cart-btn" <?= $p['available'] ? '' : 'disabled' ?>><?= $p['available'] ? 'Add to Cart' : 'Unavailable' ?></button>

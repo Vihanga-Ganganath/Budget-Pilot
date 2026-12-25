@@ -1,4 +1,3 @@
-<?php $_SESSION['cart_csrf'] ??= bin2hex(random_bytes(32)); ?>
 <?php $pageCss = 'customer/cart'; require APPROOT . '/Views/shared/header.php'; ?>
 <main class="main-content">
 
@@ -60,7 +59,6 @@
                 <h3 class="cart-items-title">Itemized List (<?= $totalCount ?> <?= $totalCount === 1 ? 'item' : 'items' ?>)</h3>
                 <?php if (!empty($items)): ?>
                     <form method="POST" action="<?= URLROOT ?>/cart/clear" onsubmit="return confirm('Are you sure you want to clear your cart?');">
-                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                         <button type="submit" class="cart-clear-link">Clear All</button>
                     </form>
                 <?php endif; ?>
@@ -101,7 +99,6 @@
                                 <!-- Quantity Controls -->
                                 <div class="cart-stepper">
                                     <form method="POST" action="<?= URLROOT ?>/cart/update" class="cart-stepper-form">
-                                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                         <input type="hidden" name="cart_id" value="<?= (int)$item['id'] ?>">
                                         <input type="hidden" name="quantity" value="<?= max(0, (int)$item['quantity'] - 1) ?>">
                                         <button type="submit" class="cart-stepper-btn">-</button>
@@ -110,7 +107,6 @@
                                         <?= (int)$item['quantity'] ?>
                                     </span>
                                     <form method="POST" action="<?= URLROOT ?>/cart/update" class="cart-stepper-form">
-                                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                         <input type="hidden" name="cart_id" value="<?= (int)$item['id'] ?>">
                                         <input type="hidden" name="quantity" value="<?= (int)$item['quantity'] + 1 ?>">
                                         <button type="submit" class="cart-stepper-btn">+</button>
@@ -120,7 +116,6 @@
                                 <div class="cart-item-total-col">
                                     <strong class="cart-item-subtotal"><?= formatMoney((float)$item['item_subtotal']) ?></strong>
                                     <form method="POST" action="<?= URLROOT ?>/cart/remove/<?= (int)$item['id'] ?>" onsubmit="return confirm('Remove this item from your cart?');">
-                                        <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                         <button type="submit" class="cart-remove-link">Remove</button>
                                     </form>
                                 </div>
@@ -172,7 +167,6 @@
                                                     <?php endif; ?>
                                                 </div>
                                                 <form method="POST" action="<?= URLROOT ?>/cart/swap" class="cart-swap-form">
-                                                    <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                                                     <input type="hidden" name="cart_item_id" value="<?= (int)$item['id'] ?>">
                                                     <input type="hidden" name="new_product_id" value="<?= (int)$alt['id'] ?>">
                                                     <button type="submit" class="btn cart-btn-switch <?= $isCheapest ? 'is-cheapest' : 'not-cheapest' ?>">
@@ -239,7 +233,6 @@
             </div>
             
             <form method="POST" action="<?= URLROOT ?>/cart/checkout">
-                <input type="hidden" name="cart_csrf" value="<?= htmlspecialchars($_SESSION['cart_csrf']) ?>">
                 <input type="hidden" name="review" value="<?= htmlspecialchars($data['review']) ?>">
                 <button type="submit" class="btn cart-checkout-btn" <?= empty($items) || !$data['available'] ? 'disabled' : '' ?>>
                     Deduct From Grocery Budget

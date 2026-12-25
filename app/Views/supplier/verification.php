@@ -48,7 +48,6 @@ $accountStatus = strtolower($verification['account_status'] ?? 'pending');
         <h2 class="section-title">Business Information</h2>
         <p class="section-sub">Keep your registered company details accurate.</p>
         <form method="POST" action="<?= URLROOT ?>/supplier/verification" style="margin-top:16px;">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
             <input type="hidden" name="action" value="update_business">
             <label>Contact person
                 <input class="input" type="text" value="<?= htmlspecialchars($verification['name'] ?? '') ?>" readonly>
@@ -71,7 +70,6 @@ $accountStatus = strtolower($verification['account_status'] ?? 'pending');
         <h2 class="section-title">Upload Verification Document</h2>
         <p class="section-sub">Accepted formats: PDF, JPG, PNG or WEBP. Maximum file size: 5 MB.</p>
         <form method="POST" action="<?= URLROOT ?>/supplier/verification" enctype="multipart/form-data" style="margin-top:16px;">
-            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
             <input type="hidden" name="action" value="upload_document">
             <label>Document type
                 <select class="input" name="document_type" required style="width:100%;">
@@ -109,7 +107,6 @@ $accountStatus = strtolower($verification['account_status'] ?? 'pending');
                             <a class="btn" href="<?= URLROOT ?>/supplier/downloadDocument/<?= (int)$document['id'] ?>">Download</a>
                             <?php if ($document['review_status'] === 'pending'): ?>
                                 <form method="POST" action="<?= URLROOT ?>/supplier/verification" onsubmit="return confirm('Delete this pending document?')">
-                                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($data['csrfToken']) ?>">
                                     <input type="hidden" name="action" value="delete_document">
                                     <input type="hidden" name="document_id" value="<?= (int)$document['id'] ?>">
                                     <button class="btn" type="submit">Delete</button>

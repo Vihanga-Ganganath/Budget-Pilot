@@ -1,9 +1,4 @@
 <?php
-require_once APPROOT . '/Models/Customer/IncomeModel.php';
-/*
- * CustomerSettings model - the logged-in customer's own profile and password.
- * Tables used: users, user_profiles, incomes
- */
 class CustomerSettings {
     private $db;
 
@@ -11,72 +6,38 @@ class CustomerSettings {
         $this->db = (new Database())->getConnection();
     }
 
-    // All the data entered at sign-up (users + user_profiles).
     public function getProfile($userId) {
         $stmt = $this->db->prepare(
-            "SELECT u.id, u.name, u.email, u.nic, u.age, u.gender, u.household_role, u.password_hash, u.two_factor_enabled,
-                    p.monthly_income, p.financial_goals, p.preferred_currency, p.profile_picture_url
-             FROM users u
-             LEFT JOIN user_profiles p ON p.user_id = u.id
-             WHERE u.id = ?"
+            "SELECT u.id, u.name, u.email, u.password_hash, p.profile_picture_url
+             FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+             WHERE u.id = ? AND u.role = 'customer' AND u.account_status = 'active'"
         );
         $stmt->execute([$userId]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
-    // Saves the edited profile. $p = name, email, nic, age, gender, income, savings, currency, photo
-    // The profile and this month's income record are saved together. Earlier months stay as they are.
-    public function updateProfile($userId, $p) {
-        $this->db->beginTransaction();
-        try {
-            $this->saveProfile($userId, $p);
-            $this->db->commit();
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            throw $e;
-        }
-    }
-
-    private function saveProfile($userId, $p) {
-        (new IncomeModel($this->db))->saveIncome($userId, 'Primary Income', $p['income']);
-
-        $stmt = $this->db->prepare("UPDATE users SET name = ?, email = ?, nic = ?, age = ?, gender = ? WHERE id = ?");
-        $stmt->execute([$p['name'], $p['email'], $p['nic'], $p['age'], $p['gender'], $userId]);
-
-        // user_profiles: insert the row if it is missing, otherwise update it
+    public function updateName($userId, $name) {
         $stmt = $this->db->prepare(
-            "INSERT INTO user_profiles (user_id, monthly_income, financial_goals, preferred_currency)
-             VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE monthly_income = VALUES(monthly_income),
-                 financial_goals = VALUES(financial_goals), preferred_currency = VALUES(preferred_currency)"
+            "UPDATE users SET name = ? WHERE id = ? AND role = 'customer' AND account_status = 'active'"
         );
-        $stmt->execute([$userId, $p['income'], $p['savings'], $p['currency'] ?? CURRENCY_CODE]);
-
-        // new photo only when one was uploaded
-        if ($p['photo']) {
-            $stmt = $this->db->prepare("UPDATE user_profiles SET profile_picture_url = ? WHERE user_id = ?");
-            $stmt->execute([$p['photo'], $userId]);
-        }
+        return $stmt->execute([$name, $userId]);
     }
 
-    // Saves a new password (the controller checks the current one first).
-    public function updatePassword($userId, $newPassword) {
-        $stmt = $this->db->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
-        $stmt->execute([password_hash($newPassword, PASSWORD_DEFAULT), $userId]);
+    public function updatePhoto($userId, $filename) {
+        $stmt = $this->db->prepare(
+            "INSERT INTO user_profiles (user_id, profile_picture_url)
+             VALUES (?, ?) ON DUPLICATE KEY UPDATE profile_picture_url = ?"
+        );
+        return $stmt->execute([$userId, $filename, $filename]);
     }
 
-    // ===================== TWO-FACTOR (security PIN) =====================
-
-    // Turns two-factor on and saves the 6-digit PIN (hashed, like a password).
-    public function enableTwoFactor($userId, $pin) {
-        $stmt = $this->db->prepare("UPDATE users SET two_factor_enabled = 1, two_factor_pin_hash = ? WHERE id = ?");
-        $stmt->execute([password_hash($pin, PASSWORD_DEFAULT), $userId]);
-    }
-
-    // Turns two-factor off and deletes the PIN.
-    public function disableTwoFactor($userId) {
-        $stmt = $this->db->prepare("UPDATE users SET two_factor_enabled = 0, two_factor_pin_hash = NULL WHERE id = ?");
-        $stmt->execute([$userId]);
+    // A successful change also invalidates outstanding recovery requests.
+    public function updatePassword($userId, $currentHash, $new) {
+        $stmt = $this->db->prepare(
+            "UPDATE users SET password_hash = ?
+             WHERE id = ? AND role = 'customer' AND account_status = 'active' AND password_hash = ?"
+        );
+        $stmt->execute([password_hash($new, PASSWORD_DEFAULT), $userId, $currentHash]);
+        return $stmt->rowCount() === 1;
     }
 }
-?>

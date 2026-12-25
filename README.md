@@ -6,10 +6,18 @@ A pilot application for tracking and managing financial budgets.
 
 Start MySQL in XAMPP. In phpMyAdmin use **Import** for each file in order.
 
-1. Import [database/schema.sql](database/schema.sql) to create `budget_pilot_db`, the tables, six views and required lookup categories. This creates no users or sample products.
-2. **Optional, local development only.** Import [database/seed_test_data.sql](database/seed_test_data.sql) into the fresh installation. It includes fictional accounts, household finances, illustrative LKR prices and supplier data. Never load these shared credentials into a live database.
+1. Import [database/schema.sql](database/schema.sql) to create `budget_pilot_db`, its tables, six views and default categories. Skip the old `seed_categories.sql`, which targets the previous schema.
+2. **Optional, local development only.** Import [database/seed_test_data.sql](database/seed_test_data.sql) after the schema. It includes fictional accounts, household finances, illustrative LKR prices and supplier data. Never load these shared credentials into a live database.
 
-**Upgrading an existing database:** back it up, then import [database/schema.sql](database/schema.sql) again before opening the app. It adds household codes, the viewer role and the household on each income record. Existing records are kept.
+**Existing databases** need separate migrations. Back up your database first. Reimporting the fresh schema will not update existing table definitions or backfill household data. [database/email_otp_upgrade.sql](database/email_otp_upgrade.sql) covers only the email verification upgrade.
+
+## OTP email setup
+
+1. If `config/mail.php` is missing, copy `config/mail.example.php` to `config/mail.php`. The local file is ignored by Git.
+2. In the local file, set `username` to your Gmail address and `password` to a 16-character Gmail App Password with spaces removed. Keep credentials out of the example file.
+3. Request an email verification or password reset code. PHP needs OpenSSL, a trusted CA store and outbound access to Gmail SMTP over implicit TLS on port 465. Check the PHP error log for the failed SMTP stage and reply code if delivery fails.
+
+Codes expire after five minutes. Only the latest code works. Resends require a 60-second wait following an accepted send.
 
 ## Household roles
 

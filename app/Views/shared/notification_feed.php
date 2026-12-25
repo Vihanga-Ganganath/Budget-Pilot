@@ -52,7 +52,6 @@ $escape = static function ($value) {
     </div>
     <?php if ($isPersonalFeed && $unreadCount > 0): ?>
         <form method="post" action="<?php echo URLROOT; ?>/<?php echo $escape($feedRole); ?>/notifications">
-            <input type="hidden" name="csrf_token" value="<?php echo $escape($data['csrfToken']); ?>">
             <input type="hidden" name="action" value="mark_all_read">
             <input type="hidden" name="return_category" value="<?php echo $escape($filter); ?>">
             <button type="submit" class="btn btn-outline">Mark all alerts as read</button>
@@ -110,7 +109,6 @@ $escape = static function ($value) {
                     <p class="note__text"><?php echo $escape($record->message); ?></p>
                     <?php if (!$isNotice && $isUnread && $isPersonalFeed): ?>
                         <form method="post" action="<?php echo URLROOT; ?>/<?php echo $escape($feedRole); ?>/notifications" class="notification-read-form">
-                            <input type="hidden" name="csrf_token" value="<?php echo $escape($data['csrfToken'] ?? ''); ?>">
                             <input type="hidden" name="action" value="mark_read">
                             <input type="hidden" name="notification_id" value="<?php echo (int)$record->id; ?>">
                             <input type="hidden" name="return_category" value="<?php echo $escape($filter); ?>">

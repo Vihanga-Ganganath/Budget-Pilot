@@ -175,28 +175,6 @@ body.login-page {
     background-color: var(--color-surface, #FFFFFF);
 }
 
-/* Remember me row */
-.remember-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 28px;
-}
-
-.remember-row input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--color-primary, #7C3AED);
-    cursor: pointer;
-}
-
-.remember-row label {
-    font-size: 0.95rem;
-    color: var(--color-text-muted, #6B7280);
-    cursor: pointer;
-    user-select: none;
-}
-
 /* Submit button - Standardized Navy */
 .login-submit-btn {
     width: 100%;

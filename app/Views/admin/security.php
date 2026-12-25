@@ -2,7 +2,7 @@
 $esc = static function ($v) {
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
 };
-$csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
+?>
 <main class="main-content security-main">
     <header class="content-header security-header">
         <div>
@@ -12,7 +12,7 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
         <div class="security-header-actions">
             <a class="btn security-btn-audit" href="<?= URLROOT ?>/admin/exportSecurityAudit">Export Audit CSV</a>
             <form method="post" action="<?= URLROOT ?>/admin/revokeSecuritySessions" onsubmit="return confirm('Revoke all other tracked sessions? Users will need to log in again when they next make a request.')">
-                <input type="hidden" name="csrf" value="<?= $csrf ?>"><button class="btn security-btn-audit" type="submit">Force Other Users to Re-login</button>
+                <button class="btn security-btn-audit" type="submit">Force Other Users to Re-login</button>
             </form>
         </div>
     </header>
@@ -53,7 +53,7 @@ $csrf = $esc($_SESSION['security_csrf'] ?? ''); ?>
                             
                             <td><?= (int)$alert['attempts'] ?></td>
                             <td><span class="sec-badge <?= $alert['resolved'] ? 'is-ok' : 'is-warn' ?>"><?= $alert['resolved'] ? 'Reviewed' : 'Needs review' ?></span></td>
-                            <td><?php if (!$alert['resolved']): ?><form method="post" action="<?= URLROOT ?>/admin/resolveSecurityAlert"><input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="email" value="<?= $esc($alert['email']) ?>"><input type="hidden" name="role" value="<?= $esc($alert['role']) ?>"><button type="submit" class="btn security-btn-review">Mark Reviewed</button></form><?php else: ?>—<?php endif; ?></td>
+                            <td><?php if (!$alert['resolved']): ?><form method="post" action="<?= URLROOT ?>/admin/resolveSecurityAlert"><input type="hidden" name="email" value="<?= $esc($alert['email']) ?>"><input type="hidden" name="role" value="<?= $esc($alert['role']) ?>"><button type="submit" class="btn security-btn-review">Mark Reviewed</button></form><?php else: ?>—<?php endif; ?></td>
                         </tr><?php endforeach; ?>
                 </tbody>
             </table>

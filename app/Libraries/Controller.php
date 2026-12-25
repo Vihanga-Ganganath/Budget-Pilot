@@ -3,6 +3,28 @@ require_once APPROOT . '/Libraries/Flash.php';
 require_once APPROOT . '/Libraries/CustomerSession.php';
 
 class Controller {
+    protected function beginEmailVerification(string $email, string $role): void {
+        require_once APPROOT . '/Models/Shared/EmailOtp.php';
+        $otp = new EmailOtp();
+        $user = $otp->account($email, $role);
+        if (!$user || !$user['email_verification_pending']) Redirect::to($role . '/login');
+        $_SESSION['signup_verification'] = ['id' => (int)$user['id'], 'email' => $email, 'role' => $role];
+        $sent = $otp->issue($user['id'], $email, 'verify_email');
+        $this->signupMailNotice($sent, $otp->issueFailure());
+        Redirect::to('verify-email');
+    }
+
+    protected function signupMailNotice(bool $sent, ?string $failure): void {
+        $messages = [
+            'cooldown' => 'Check your latest email. You can resend 60 seconds after the last request.',
+            'limit' => 'Five codes were requested in 15 minutes. Please try again later.',
+            'mail' => 'We could not send the email. You can retry now. If this continues, ask the administrator to check mail settings.',
+            'cleanup' => 'Email sending failed and the request could not be cleared. Please contact the administrator.'
+        ];
+        Flash::set('signup_notice', $sent ? 'Check your email for the latest six-digit code.'
+            : ($messages[$failure] ?? 'Could not issue a code. Please try again later.'));
+    }
+
     private const MODEL_FILES = [
         'AdminDashboard' => 'Admin/AdminDashboard.php',
         'AdminProductModeration' => 'Admin/AdminProductModeration.php',
