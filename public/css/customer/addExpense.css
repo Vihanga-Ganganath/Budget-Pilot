@@ -223,3 +223,23 @@
 .spending-cat-remaining.is-ok {
     color: var(--color-success);
 }
+
+/* Small helpers used on this page */
+.text-danger { color: var(--color-danger); }
+.text-muted { color: var(--color-text-muted); }
+.text-right { text-align: right; }
+.d-block { display: block; }
+.mb-12 { margin-bottom: 12px; }
+.mb-16 { margin-bottom: 16px; }
+#expenseForm { scroll-margin-top: 80px; }
+
+/* Edit and Delete in the expense list */
+.expense-link {
+    background: none;
+    border: 0;
+    padding: 4px 0 0 10px;
+    font: 600 13px var(--font-sans);
+    text-decoration: none;
+    cursor: pointer;
+}
+a.expense-link { color: var(--color-primary); }

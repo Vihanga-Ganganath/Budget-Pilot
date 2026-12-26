@@ -5,6 +5,7 @@ define('URLROOT', 'http://localhost/BudgetPilot');
 // (Optional) App Root for easily requiring files later
 define('APPROOT', dirname(dirname(__FILE__)));
 
+date_default_timezone_set('Asia/Colombo'); // XAMPP often uses another timezone
 define('CURRENCY_CODE', 'LKR');
 define('CURRENCY_SYMBOL', 'Rs.');
 

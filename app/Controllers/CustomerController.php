@@ -1,5 +1,4 @@
 <?php
-require_once APPROOT . '/Models/Customer/BudgetService.php';
 require_once APPROOT . '/Models/Customer/ExpenseService.php';
 require_once APPROOT . '/Models/Customer/DashboardService.php';
 
@@ -20,6 +19,7 @@ class CustomerController extends Controller {
 
     private function requireCustomer() {
         CustomerSession::hydrate($this->settingsModel);
+        if (!empty($_SESSION['household_id'])) $this->budgetModel->startMonth($_SESSION['household_id']);
     }
 
     private function requireHousehold() {
@@ -318,90 +318,10 @@ class CustomerController extends Controller {
     }
 
     // ===================== BUDGETS =====================
-    // Core dispatches /customer/loans/... to this action.
-    public function loans(...$segments) {
-        CustomerSession::requireCustomer();
-        require_once APPROOT . '/Controllers/BudgetController.php';
-        (new BudgetController())->loans(...$segments);
-    }
-
     public function budgets() {
-        $householdId = $this->requireHousehold();
-        $userId      = (int) $_SESSION['user_id'];
-        $isHead      = CustomerSession::isHead();
-        $error       = '';
-
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            CustomerSession::requireHead('customer/budgets');
-            $error = $this->handleBudgetPost($householdId, $userId);
-            if ($error == '') Redirect::to('customer/budgets');
-        }
-
-        $service = new BudgetService($this->budgetModel);
-        $data = $service->pageData($userId, $householdId, $isHead, isset($_GET['suggest']), true);
-        $data['flash'] = Flash::pullMessage('customer_flash');
-        $data['error'] = $error ?: Flash::pull('customer_error');
-        $this->view('customer/budgets', $data);
-    }
-
-    private function handleBudgetPost($householdId, $userId) {
-        $action = $_POST['action'] ?? '';
-        $month  = (int) date('m');
-        $year   = (int) date('Y');
-
-        if ($action == 'incomes') {
-            foreach (is_array($_POST['income'] ?? null) ? $_POST['income'] : [] as $targetId => $amount) {
-                // Skips anyone who is not in this household.
-                $this->budgetModel->updateIncome((int) $targetId, $householdId, max(0, (float) $amount));
-            }
-            Flash::set('customer_flash', 'Income saved.', 'success');
-            return '';
-        }
-        if ($action == 'add_income') {
-            $name   = trim($_POST['name'] ?? '');
-            $amount = (float) ($_POST['amount'] ?? 0);
-            if ($name == '' || $amount <= 0) return 'Enter a name and an amount above 0 for the additional income.';
-            $this->budgetModel->addAdditionalIncome($householdId, $userId, $name, $amount);
-            Flash::set('customer_flash', 'Additional income added.', 'success');
-            return '';
-        }
-        if ($action == 'remove_income') {
-            $this->budgetModel->removeAdditionalIncome((int) ($_POST['id'] ?? 0), $householdId);
-            Flash::set('customer_flash', 'Additional income removed.', 'success');
-            return '';
-        }
-        if ($action == 'add_fixed') {
-            return $this->addFixedBudget($userId, $month, $year);
-        }
-        if ($action == 'delete_fixed') {
-            $delId = (int) ($_POST['budget_id'] ?? 0);
-            if ($delId > 0) {
-                $this->budgetModel->deleteBudget($delId, $householdId);
-                Flash::set('customer_flash', 'Fixed expense removed.', 'success');
-            }
-            return '';
-        }
-        if ($action == 'save_plan') {
-            (new BudgetService($this->budgetModel))->savePlan($userId, $month, $year, $_POST);
-            Flash::set('customer_flash', 'Monthly plan saved.', 'success');
-        }
-        return '';
-    }
-
-    private function addFixedBudget($userId, int $month, int $year): string {
-        $catId = (int) ($_POST['category_id'] ?? 0);
-        $amt   = max(0.0, (float) ($_POST['limit'] ?? 0));
-        if ($catId <= 0 || $amt <= 0) return 'Please select a category and enter an amount greater than 0.';
-        $this->budgetModel->setOrUpdateBudget(
-            $userId, $catId, $amt, $month, $year,
-            $_POST['due_date'] ?? null,
-            (float) ($_POST['penalty_rate'] ?? 0),
-            trim($_POST['custom_name'] ?? ''),
-            null,
-            !empty($_POST['duration_months']) ? (int) $_POST['duration_months'] : null
-        );
-        Flash::set('customer_flash', 'Fixed expense added to monthly plan.', 'success');
-        return '';
+        $this->requireCustomer();
+        require_once APPROOT . '/Controllers/BudgetController.php';
+        return (new BudgetController())->index();
     }
 
     // ===================== DASHBOARD & EXPENSES =====================
@@ -414,32 +334,47 @@ class CustomerController extends Controller {
         $this->view('customer/dashboard', $data);
     }
 
+    // Add Expense page: add, edit (?edit=5) and delete an expense.
     public function addExpense() {
         $householdId = $this->requireHousehold();
         $userId      = (int) $_SESSION['user_id'];
-        $service = new ExpenseService($this->expenseModel, $this->budgetModel);
-        $categories  = $this->budgetModel->getCategories();
-        $data        = ['error' => '', 'old' => $_POST];
-
-        $action = $_POST['action'] ?? '';
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') CustomerSession::requireSpender('customer/addExpense');
-        if ($_SERVER['REQUEST_METHOD'] == 'POST' && $action == 'mark_as_paid')     { $this->markAsPaid();     return; }
-        if ($_SERVER['REQUEST_METHOD'] == 'POST' && $action == 'mark_all_as_paid') { $this->markAllAsPaid();  return; }
+        $service     = new ExpenseService($this->expenseModel, $this->budgetModel);
+        // Loans are paid with "Paid it", so the loan balance goes down too.
+        $categories  = array_filter($this->budgetModel->getCategories(), fn($c) => $c['name'] !== 'Loan');
+        $data        = ['error' => '', 'old' => []];
 
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $amount      = (float) ($_POST['amount'] ?? 0);
-            $categoryId  = (int) ($_POST['category'] ?? 0);
-            $date        = $_POST['expense_date'] ?? '';
-            $description = trim($_POST['description'] ?? '');
+            CustomerSession::requireSpender('customer/addExpense');
+            $old         = array_filter($_POST, 'is_string');
+            $id          = (int) ($old['id'] ?? 0);
+            $amount      = round((float) ($old['amount'] ?? 0), 2);
+            $categoryId  = (int) ($old['category'] ?? 0);
+            $date        = $old['expense_date'] ?? '';
+            $description = trim($old['description'] ?? '');
 
-            if ($amount <= 0)                                       $data['error'] = 'Please enter an amount above 0.';
-            elseif (!in_array($categoryId, array_column($categories, 'id'))) $data['error'] = 'Please choose a category.';
-            elseif (!strtotime($date))                              $data['error'] = 'Please choose a date.';
-            else {
-                $service->recordCategoryExpense($userId, $householdId, $categoryId, $amount, $date, $description, CustomerSession::isHead());
-                Flash::set('customer_flash', 'Expense saved.', 'success');
+            $expense = $id ? $service->findEditable($id, $householdId, $userId, CustomerSession::isHead()) : null;
+            if ($id && !$expense) CustomerSession::deny('You cannot change this expense.', 'customer/addExpense');
+
+            if ($expense && ($old['action'] ?? '') == 'delete') {
+                $service->deleteExpense($expense, $householdId);
+                Flash::set('customer_flash', 'Expense deleted.', 'success');
                 Redirect::to('customer/addExpense');
             }
+
+            if ($amount <= 0 || $amount > 99999999)              $data['error'] = 'Please enter an amount between 0.01 and 99,999,999.';
+            elseif (!in_array($categoryId, array_column($categories, 'id'))) $data['error'] = 'Please choose a category.';
+            elseif (!DateTime::createFromFormat('Y-m-d', $date)) $data['error'] = 'Please choose a date.';
+            elseif ($date > BudgetModel::today())                $data['error'] = 'The date cannot be in the future.';
+            else {
+                if ($expense) $service->updateExpense($expense, $householdId, $categoryId, $amount, $date, $description);
+                else $service->recordCategoryExpense($userId, $householdId, $categoryId, $amount, $date, $description);
+                Flash::set('customer_flash', $expense ? 'Expense updated.' : 'Expense saved.', 'success');
+                Redirect::to('customer/addExpense');
+            }
+            $data['old'] = $old;
+        } elseif (isset($_GET['edit']) && CustomerSession::canSpend()) {
+            $data['old'] = $service->findEditable((int) $_GET['edit'], $householdId, $userId, CustomerSession::isHead());
+            if (!$data['old']) CustomerSession::deny('You cannot change this expense.', 'customer/addExpense');
         }
 
         $data += $service->pageData($userId, $householdId, $categories);
@@ -468,7 +403,7 @@ class CustomerController extends Controller {
 
         $this->requireCustomer();
         CustomerSession::requireSpender('customer/addExpense');
-        $count = $this->budgetModel->markAllBudgetsAsPaid((int) $_SESSION['user_id'], $_SESSION['household_id'], null, null, CustomerSession::isHead());
+        $count = $this->budgetModel->markAllBudgetsAsPaid((int) $_SESSION['user_id'], $_SESSION['household_id'], CustomerSession::isHead());
         Flash::set('customer_flash', $count > 0
             ? "{$count} pending fixed payments have been marked as paid and recorded."
             : 'No pending fixed payments were found to mark as paid.', 'success');
@@ -518,7 +453,9 @@ class CustomerController extends Controller {
         $this->requireCustomer();
         $userId = (int)$_SESSION['user_id'];
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
-            $this->budgetModel->checkEarlyReminders($userId);
+            require_once APPROOT . '/Models/Customer/PaymentReminder.php';
+            try { (new PaymentReminder())->generate($userId); }
+            catch (Throwable $e) { error_log('Payment reminders: '.$e->getMessage()); }
         }
         require_once APPROOT . '/Libraries/NotificationCenter.php';
         NotificationCenter::render($this,'customer',$userId);

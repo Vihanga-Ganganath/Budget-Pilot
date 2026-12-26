@@ -36,11 +36,6 @@ class Household {
         return $this->getMembership($userId)['household_id'];
     }
 
-    // Household used by the budget code. Null when the user has none: never pick another one.
-    public function resolveBudgetHousehold($userId) {
-        return empty($userId) ? null : $this->getHouseholdId($userId);
-    }
-
     // ===================== CREATE / JOIN / LEAVE =====================
 
     // Creates a household for a user who has none and makes them the head.

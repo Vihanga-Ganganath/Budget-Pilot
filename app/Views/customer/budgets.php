@@ -1,495 +1,228 @@
-<?php $pageCss = 'customer/budgets'; require APPROOT . '/Views/shared/header.php'; ?>
+<?php $pageCss = ['customer/addExpense', 'customer/dashboard']; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
-$isHead = !empty($data['is_head']);
-$ro     = $isHead ? '' : 'disabled'; // family members can only look
-$left = ($data['available_to_spend'] ?? 0) - ($data['total_planned'] ?? 0);
+$ro     = $data['is_head'] ? '' : 'disabled'; // family members can only look
+$rows   = $data['rows'];
+$loans  = $data['loans'];
+$link   = 'style="margin:12px 0;cursor:pointer;font-weight:600;color:var(--color-primary)"';
+
+// A "History" list that opens when clicked.
+$historyList = function ($title, $payments) use ($link) { ?>
+    <details>
+        <summary <?= $link ?>><?= $title ?> (<?= count($payments) ?>)</summary>
+        <?php if (!$payments): ?><p class="dashboard-empty-msg">No payments yet.</p><?php endif; ?>
+        <div class="dashboard-tx-list">
+            <?php foreach ($payments as $p): ?>
+                <div class="dashboard-tx-row">
+                    <div>
+                        <strong class="spending-cat-name"><?= date('M j, Y', strtotime($p['transaction_date'])) ?></strong>
+                        <small class="dashboard-tx-sub"><?= htmlspecialchars($p['description'] ?: 'Payment') ?> &bull; <?= htmlspecialchars($p['person'] ?? 'Unknown') ?></small>
+                    </div>
+                    <strong class="dashboard-tx-amount"><?= formatMoney($p['amount']) ?></strong>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </details>
+<?php };
+
+// One card style for every fixed and variable expense.
+$card = function ($row) use ($ro, $data, $link, $historyList) {
+    $id     = $row['id'];
+    $isLoan = isset($row['loan_id']);
+    $paid   = $row['is_paid'] && $row['fixed'];
+    $isUtility = $row['name'] === BudgetModel::UTILITY;
+    $canPay    = $isLoan || ($row['category'] ?? '') === 'Loan' ? CustomerSession::isHead() : CustomerSession::canSpend(); // only the head pays loans
+    ?>
+    <div class="pending-item-card"><div>
+        <div class="pending-item-top">
+            <strong class="pending-item-name"><?= htmlspecialchars($row['name']) ?></strong>
+            <span class="pending-item-meta">
+                <?php if ($row['overdue']): ?><span class="overdue-tag">Overdue</span>
+                <?php elseif ($paid): ?><strong class="dashboard-rem-val is-ok">Paid</strong><?php endif; ?>
+            </span>
+        </div>
+        <label class="expense-label" for="limit<?= $id ?>"><?= $isLoan ? 'Monthly payment' : 'Monthly limit' ?> (<?= CURRENCY_CODE ?>)</label>
+        <input type="number" id="limit<?= $id ?>" name="limit[<?= $id ?>]" min="0" max="99999999" step="0.01" value="<?= (float) $row['amount'] ?>"
+               data-group="<?= $row['fixed'] ? 'fixed' : 'variable' ?>" data-id="<?= $id ?>" data-name="<?= htmlspecialchars($row['name']) ?>"
+               class="expense-field" <?= $isLoan || $paid ? 'readonly' : '' ?> <?= $ro ?>>
+        <?php if ($row['fixed'] || $row['name'] === BudgetModel::UTILITY): ?>
+            <label class="expense-label" for="due<?= $id ?>">Due date</label>
+            <input type="date" id="due<?= $id ?>" name="due[<?= $id ?>]" max="<?= BudgetModel::monthEnd() ?>" value="<?= htmlspecialchars($row['due_date'] ?? '') ?>"
+                   class="expense-field" <?= $paid ? 'readonly' : '' ?> <?= $ro ?>>
+        <?php endif; ?>
+        <?php if ($row['fee'] > 0): ?>
+            <p class="pending-item-meta">Late fee: <?= formatMoney($row['fee']) ?>. Total to pay: <strong><?= formatMoney($row['amount'] + $row['fee']) ?></strong></p>
+        <?php endif; ?>
+
+        <?php if ($canPay && $row['fixed'] && !$paid && $row['budget_id'] && $row['amount'] > 0): ?>
+            <button type="submit" form="payForm" name="budget_id" value="<?= $row['budget_id'] ?>" class="pending-pay-btn">Paid it (<?= formatMoney($row['amount'] + $row['fee']) ?>)</button>
+        <?php elseif ($canPay && $isUtility): ?>
+            <details>
+                <summary <?= $link ?>>Pay a bill</summary>
+                <label class="expense-label" for="bill">Bill</label>
+                <select id="bill" name="bill" form="billForm" class="expense-field expense-field-select">
+                    <?php foreach (BudgetModel::UTILITY_BILLS as $bill): ?><option><?= $bill ?></option><?php endforeach; ?>
+                </select>
+                <label class="expense-label" for="billAmount">Amount on the bill (<?= CURRENCY_CODE ?>)</label>
+                <input type="number" id="billAmount" name="amount" form="billForm" min="0.01" max="99999999" step="0.01" required class="expense-field">
+                <button type="submit" form="billForm" class="pending-pay-btn">Paid it</button>
+            </details>
+        <?php endif; ?>
+
+        <?php if (($row['fixed'] && !isset($row['extra'])) || $isUtility) $historyList('History', $data['history'][$id] ?? []); ?>
+    </div></div>
+<?php };
+
+// One loan with its calculator. $loan is null for the "Add a loan" form.
+$calculator = function ($loan) use ($ro, $data, $loans, $link) {
+    $key    = $loan['id'] ?? 'new';
+    $locked = $loan && $loan['paid_count'] > 0; // the terms are fixed after the first payment
+    $field  = function ($name, $label, $value, $attrs, $readonly = false) use ($key, $ro) { ?>
+        <label class="expense-label" for="<?= $key . $name ?>"><?= $label ?></label>
+        <input id="<?= $key . $name ?>" name="loan[<?= $key ?>][<?= $name ?>]" value="<?= htmlspecialchars((string) $value) ?>" class="expense-field"
+               <?= $attrs ?> <?= $readonly ? 'readonly' : '' ?> <?= $ro ?>>
+    <?php };
+    ?>
+    <details data-loan data-due="due<?= $key ?>" data-installment="limit<?= $key ?>" data-balance="<?= $locked ? (float) $loan['remaining_balance'] : '' ?>"
+             data-paid-count="<?= $locked ? (int) $loan['paid_count'] : 0 ?>" data-paid="<?= $loan && $loan['is_paid'] ? 1 : '' ?>" <?= count($loans) < 2 && ($loan || !$loans) ? 'open' : '' ?>>
+        <summary <?= $link ?>><?= $loan ? htmlspecialchars($loan['name']) : '+ Add a loan' ?></summary>
+        <?php if ($locked): ?><p class="pending-fixed-subtitle">The amount, interest and months are fixed because payments have started.</p><?php endif; ?>
+        <div class="dash-2">
+            <div class="expense-card">
+                <?php
+                $field('name', 'Loan name', $loan['name'] ?? '', 'type="text" maxlength="100" placeholder="Housing loan"');
+                $field('principal', 'Loan amount (' . CURRENCY_CODE . ')', $loan ? (float) $loan['principal_amount'] : '', 'type="number" min="0" max="99999999" step="0.01"', $locked);
+                $field('rate', 'Interest per year (%)', $loan ? (float) $loan['interest_rate'] : '', 'type="number" min="0" max="100" step="0.01"', $locked);
+                $field('months', 'Months', $loan['duration_months'] ?? '', 'type="number" min="1" max="600" step="1"', $locked);
+                $field('late_fee', 'Late fee (% of the monthly payment)', (float) ($loan['penalty_rate'] ?? 0), 'type="number" min="0" max="100" step="0.01"', $loan && $loan['is_paid']);
+                ?>
+                <?php if (!$loan): ?>
+                    <label class="expense-label" for="duenew">First due date (this month)</label>
+                    <input type="date" id="duenew" name="due[new]" max="<?= BudgetModel::monthEnd() ?>" class="expense-field">
+                    <input type="hidden" id="limitnew" data-group="fixed" value="0">
+                <?php elseif ($locked && $data['is_head']): ?>
+                    <label><input type="checkbox" name="loan[<?= $key ?>][closed]" value="1"> I have settled this loan early</label>
+                <?php endif; ?>
+            </div>
+            <div class="expense-card">
+                <?php foreach (['balance' => 'Balance left', 'payment' => 'Monthly payment', 'interest' => 'Interest still to pay', 'payoff' => 'Payoff date'] as $result => $label): ?>
+                    <div class="spending-track-row"><span class="spending-cat-name"><?= $label ?></span><strong data-result="<?= $result ?>">—</strong></div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+    </details>
+<?php };
+
+// Payments of finished loans, and loan payments that were saved without a loan.
+$pastLoans = [];
+foreach ($data['history'] as $key => $payments) {
+    if (!isset($loans[$key]) && ($payments[0]['loan_id'] || ($rows[$key]['name'] ?? '') === 'Loan')) array_push($pastLoans, ...$payments);
+}
 ?>
-
-
 
 <header class="content-header">
     <div class="header-left">
-        <h2 class="page-title bp-page-title">Budget Setup</h2>
-        <p class="page-subtitle">Plan for <?php echo date('F Y'); ?></p>
+        <h2 class="page-title">Budgets</h2>
+        <p class="page-subtitle">Plan for <?= date('F Y') ?></p>
     </div>
 </header>
 
-<?php if (!empty($data['flash'])): ?>
-    <p class="bp-flash-success"><?php echo htmlspecialchars($data['flash']); ?></p>
-<?php endif; ?>
-<?php if (!empty($data['error'])): ?>
-    <p class="bp-flash-error"><?php echo htmlspecialchars($data['error']); ?></p>
-<?php endif; ?>
-<?php if (!$isHead): ?>
-    <p class="bp-readonly-note">Only the account holder can change the budget.</p>
-<?php endif; ?>
+<?php if ($data['flash']): ?><p class="dashboard-flash"><?= htmlspecialchars($data['flash']) ?></p><?php endif; ?>
+<?php if ($data['error']): ?><p class="dashboard-rem-val is-over page-subtitle" role="alert"><?= htmlspecialchars($data['error']) ?></p><?php endif; ?>
+<?php if (!$data['is_head']): ?><p class="page-subtitle">Only the account holder can change the budget.</p><?php endif; ?>
 
-<!-- ===== 3 numbers ===== -->
-<div class="budget-top">
-    <section class="bp-card">
-        <p class="bp-label">Total Income</p>
-        <strong class="bp-stat-value bp-stat-value--success"><?php echo formatMoney($data['total_income'] ?? 0); ?></strong>
-    </section>
-    <section class="bp-card">
-        <p class="bp-label">Savings Goal</p>
-        <strong class="bp-stat-value bp-stat-value--primary"><?php echo formatMoney($data['savings_goal'] ?? 0); ?></strong>
-    </section>
-    <section class="bp-card">
-        <p class="bp-label">Available to Spend</p>
-        <strong class="bp-stat-value bp-stat-value--primary"><?php echo formatMoney($data['available_to_spend'] ?? 0); ?></strong>
-    </section>
-</div>
+<!-- The "Paid it" buttons on the cards use these two forms. -->
+<form method="post" action="<?= URLROOT ?>/budget/pay" id="payForm"></form>
+<form method="post" action="<?= URLROOT ?>/budget/pay" id="billForm"></form>
 
-<!-- ===== Income (left) + additional income (right) ===== -->
-<div class="budget-main">
-    <section class="bp-card">
-        <h3 class="bp-section-heading">Monthly Income</h3>
-        <form action="<?php echo URLROOT; ?>/customer/budgets" method="post">
-            <input type="hidden" name="action" value="incomes">
+<form method="post" action="<?= URLROOT ?>/customer/budgets" id="budgetForm"
+      data-percentages="<?= htmlspecialchars(json_encode($data['percentages'])) ?>">
+
+    <div class="dash-3">
+        <section class="kpi"><h2 class="kpi__label">Total income</h2><strong class="kpi__value" id="totalIncome"></strong></section>
+        <section class="kpi"><h2 class="kpi__label">Savings</h2><strong class="kpi__value" id="totalSavings"></strong></section>
+        <section class="kpi"><h2 class="kpi__label">Household budget</h2><strong class="kpi__value" id="householdBudget"></strong></section>
+    </div>
+
+    <!-- ===== 1. Income ===== -->
+    <section class="pending-fixed-card" data-part="income">
+        <div class="pending-fixed-header">
+            <h3 class="pending-fixed-title">1. Monthly Income</h3>
+            <?php if ($data['is_head']): ?>
+                <input type="hidden" name="action" id="budgetAction" value="">
+                <button type="button" data-save="income" class="pending-pay-all-btn">Save Income</button>
+            <?php endif; ?>
+        </div>
+        <div class="pending-fixed-grid">
             <?php foreach ($data['incomes'] as $p): ?>
-                <div class="bp-row">
-                    <span><?php echo htmlspecialchars($p['name']); ?>
-                        <small class="bp-muted">(<?php echo $p['household_role'] == 'head' ? 'main income' : 'family member'; ?>)</small>
-                    </span>
-                    <input type="number" name="income[<?php echo $p['id']; ?>]" min="0" step="0.01" value="<?php echo $p['monthly_income']; ?>" class="bp-input" <?php echo $ro; ?>>
+                <div class="pending-item-card">
+                    <div class="pending-item-top">
+                        <strong class="pending-item-name"><?= htmlspecialchars($p['name']) ?></strong>
+                        <span class="pending-item-cat"><?= $p['household_role'] === 'head' ? 'Head' : 'Family member' ?></span>
+                    </div>
+                    <label class="expense-label" for="income<?= $p['id'] ?>">Income (<?= CURRENCY_CODE ?>)</label>
+                    <input type="number" id="income<?= $p['id'] ?>" name="income[<?= $p['id'] ?>]" min="0" max="99999999" step="0.01"
+                           value="<?= (float) $p['monthly_income'] ?>" data-group="income" class="expense-field" <?= $ro ?>>
                 </div>
             <?php endforeach; ?>
-            <?php if ($isHead): ?>
-                <div class="bp-form-action-right"><button type="submit" class="bp-btn-success">Save Income</button></div>
-            <?php endif; ?>
-        </form>
+        </div>
     </section>
 
-    <section class="bp-card">
-        <h3 class="bp-section-heading">Additional Income <small class="bp-muted--sm">(optional)</small></h3>
-        <?php foreach ($data['extras'] as $e): ?>
-            <form action="<?php echo URLROOT; ?>/customer/budgets" method="post" class="bp-row bp-row--flush">
-                <input type="hidden" name="action" value="remove_income">
-                <input type="hidden" name="id" value="<?php echo $e['id']; ?>">
-                <span><?php echo htmlspecialchars($e['description']); ?></span>
-                <span><?php echo formatMoney($e['amount']); ?>
-                    <?php if ($isHead): ?><button type="submit" class="bp-remove-btn">Remove</button><?php endif; ?>
-                </span>
-            </form>
-        <?php endforeach; ?>
-        <?php if (empty($data['extras'])): ?>
-            <p class="bp-empty-text">No additional income this month.</p>
-        <?php endif; ?>
-        <?php if ($isHead): ?>
-            <form action="<?php echo URLROOT; ?>/customer/budgets" method="post" class="bp-extra-income-form">
-                <input type="hidden" name="action" value="add_income">
-                <input type="text" name="name" placeholder="Name" class="bp-extra-income-name">
-                <input type="number" name="amount" min="0.01" step="0.01" placeholder="Amount" class="bp-input">
-                <button type="submit" class="bp-btn-success bp-btn-success--sm">Add</button>
-            </form>
-        <?php endif; ?>
+    <!-- ===== 2. Fixed expenses ===== -->
+    <section class="pending-fixed-card" data-part="fixed">
+        <div class="pending-fixed-header"><h3 class="pending-fixed-title">2. Fixed Expenses</h3></div>
+        <div class="pending-fixed-grid">
+            <?php foreach ($rows as $row) if ($row['fixed'] && $row['name'] !== 'Loan') $card($row); ?>
+            <?php foreach ($loans + $data['extras'] as $row) $card($row); ?>
+        </div>
     </section>
-</div>
 
-<!-- ===== Monthly plan (full width) ===== -->
-<section class="bp-card bp-card--plan">
-    <div class="bp-plan-header">
-        <div>
-            <h3 class="bp-plan-title">Monthly Plan</h3>
-            <p class="bp-plan-subtitle">Allocate limits for mandatory fixed commitments and variable monthly expenses.</p>
-        </div>
-        <?php if ($isHead): ?>
-            <a href="<?php echo URLROOT; ?>/customer/budgets?suggest=1" class="bp-btn-primary">Suggest Plan</a>
-        <?php endif; ?>
-    </div>
+    <!-- ===== Loan calculator ===== -->
+    <section class="pending-fixed-card" data-part="fixed">
+        <h3 class="pending-fixed-title">Loan Calculator</h3>
+        <?php foreach ($loans as $loan) if ($loan['status'] === 'active') $calculator($loan); ?>
+        <?php if ($data['is_head']) $calculator(null); ?>
+        <?php if ($pastLoans) $historyList('Other loan payments', $pastLoans); ?>
+    </section>
 
-    <form action="<?php echo URLROOT; ?>/customer/budgets" method="post" id="budgetPlanForm">
-        <input type="hidden" name="action" value="save_plan">
+    <?php if ($data['is_head']): ?>
+        <div class="expense-actions-row" style="margin-bottom:24px"><button type="button" data-save="fixed" class="expense-btn-submit">Save Fixed Expenses</button></div>
+    <?php endif; ?>
 
-        <!-- ==================== 1. FIXED MANDATORY EXPENSES ==================== -->
-        <div class="bp-plan-section">
-            <div class="bp-fixed-header">
-                <div>
-                    <h4 class="bp-fixed-title">
-                        Fixed Mandatory Expenses
-                    </h4>
-                    <p class="bp-plan-subtitle">
-                        Rent, Loan repayments (with late penalty &amp; duration), and Tuition fees.
-                    </p>
-                </div>
-                <?php if ($isHead): ?>
-                    <button type="button" id="openFixedModalBtn" class="bp-btn-add-fixed">
-                        <span>+</span> Add New Fixed Expense
-                    </button>
-                <?php endif; ?>
-            </div>
-
-            <div class="plan-grid" id="fixedGrid">
-                <?php 
-                $fixedRows = $data['fixed_rows'] ?? [];
-                ?>
-
-                <?php foreach ($fixedRows as $idx => $fr): ?>
-                    <?php 
-                        $catLower       = strtolower(trim($fr['category_name']));
-                        $isLoan         = ($catLower === 'loan');
-                        $isPaid         = !empty($fr['is_paid']);
-                        if ($isLoan) {
-                            $due = $fr['payable'] ?? null;
-                            $days = $fr['days_overdue'] ?? 0;
-                            $paidOff = !empty($fr['paid_off']);
-                            $settled = $paidOff || $isPaid;
-                            $dueDate = $fr['due_date'] ?: null;
-                            $cardStateClass = 'bp-loan-card';
-                            $statusDetailText = '';
-                            if ($settled) {
-                                $cardStateClass .= ' is-paid';
-                                $statusBadgeText = $paidOff ? 'Paid off' : 'Installment paid';
-                            } elseif ($days) {
-                                $cardStateClass .= ' is-past-due';
-                                $statusBadgeText = 'Past Due';
-                                $statusDetailText = $days . ($days === 1 ? ' day overdue' : ' days overdue');
-                            } elseif ($dueDate) {
-                                $statusBadgeText = $dueDate === LoanSchedule::today() ? 'Due today' : 'Upcoming';
-                            } else {
-                                $statusBadgeText = $fr['budget_id'] ? 'No due date' : 'Not configured';
-                            }
-                        } else {
-                            $isPastDue      = !$isPaid && !empty($fr['due_date']) && strtotime($fr['due_date']) < strtotime(date('Y-m-d'));
-
-                            $cardStateClass = '';
-                            $statusBadgeText = '';
-                            $statusDetailText = '';
-
-                            if ($isPaid) {
-                                $cardStateClass = 'is-paid';
-                                $statusBadgeText = '✓ Paid';
-                                $statusDetailText = !empty($fr['due_date'])
-                                    ? 'Due ' . date('M j, Y', strtotime($fr['due_date']))
-                                    : 'Settled this month';
-                            } elseif ($isPastDue) {
-                                $cardStateClass = 'is-past-due';
-                                $daysOver = max(1, (int)floor((strtotime(date('Y-m-d')) - strtotime($fr['due_date'])) / 86400));
-                                $statusBadgeText = 'Past Due';
-                                $statusDetailText = $daysOver . ($daysOver === 1 ? ' day' : ' days') . ' overdue';
-                            } elseif (!empty($fr['due_date'])) {
-                                $statusBadgeText = 'Upcoming';
-                                $statusDetailText = 'Due ' . date('M j, Y', strtotime($fr['due_date']));
-                            } elseif ((float)$fr['limit'] > 0) {
-                                $statusBadgeText = 'Scheduled';
-                                $statusDetailText = 'No due date';
-                            } else {
-                                $statusBadgeText = 'Not Configured';
-                                $statusDetailText = 'No due date';
-                            }
-                        }
-                    ?>
-                    <div class="fixed-item-card <?php echo $cardStateClass; ?>" data-index="<?php echo $idx; ?>">
-                        <input type="hidden" name="fixed[<?php echo $idx; ?>][budget_id]" value="<?php echo (int)($fr['budget_id'] ?? 0); ?>">
-                        <input type="hidden" name="fixed[<?php echo $idx; ?>][category_id]" value="<?php echo (int)($fr['category_id'] ?? 0); ?>">
-
-                        <!-- Card Header -->
-                        <div class="bp-card-top">
-                            <div>
-                                <span class="bp-card-cat"><?php echo htmlspecialchars($fr['category_name']); ?></span>
-                                <strong class="bp-card-name">
-                                    <?php echo !empty($fr['custom_name']) ? htmlspecialchars($fr['custom_name']) : htmlspecialchars($fr['category_name']); ?>
-                                </strong>
-                            </div>
-                            <div class="bp-card-actions">
-                                <?php if ($isHead): ?>
-                                    <button type="button" class="toggle-edit-btn" title="Edit this item">
-                                        ✎ Edit
-                                    </button>
-                                    <?php if (!empty($fr['budget_id']) && !empty($fr['is_custom'])): ?>
-                                        <button type="button" class="delete-fixed-btn" data-id="<?php echo (int)$fr['budget_id']; ?>" title="Delete item">Remove</button>
-                                    <?php endif; ?>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-
-                        <!-- 1. DISPLAY-ONLY MODE (Default) -->
-                        <div class="fixed-display-mode">
-                            <?php if ($isLoan): ?>
-                                <div class="bp-loan-summary">
-                                    <dl>
-                                        <div><dt>Total Loan Amount</dt><dd><?= isset($fr['principal_amount']) ? formatMoney($fr['principal_amount']) : '—' ?></dd></div>
-                                        <div><dt>Monthly interest</dt><dd><?= isset($fr['monthly_rate']) ? rtrim(rtrim(number_format($fr['monthly_rate'], 4, '.', ''), '0'), '.') . '%' : '—' ?></dd></div>
-                                        <div><dt>Monthly Payable / EMI</dt><dd><?= isset($fr['emi']) ? formatMoney($fr['emi']) : '—' ?></dd></div>
-                                        <div><dt>Remaining Balance</dt><dd><?= isset($fr['remaining_balance']) ? formatMoney($fr['remaining_balance']) : '—' ?></dd></div>
-                                        <div><dt>Due Date</dt><dd><?= $dueDate ? date('M j, Y', strtotime($dueDate)) : '—' ?></dd></div>
-                                        <div><dt>Est. Payoff Date</dt><dd><?= !$paidOff && !empty($fr['payoff_date']) ? date('M j, Y', strtotime($fr['payoff_date'])) : '—' ?></dd></div>
-                                        <?php if (!empty($fr['duration_months'])): ?>
-                                            <div><dt>Loan Duration</dt><dd><?= (int)$fr['duration_months'] ?> months</dd></div>
-                                        <?php endif; ?>
-                                        <?php if (!$settled && $due && (empty($fr['loan_id']) || $due['base'] != $fr['emi'])): ?>
-                                            <div><dt><?= empty($fr['loan_id']) ? 'Budgeted installment' : 'Installment due' ?></dt><dd><?= formatMoney($due['base']) ?></dd></div>
-                                        <?php endif; ?>
-                                        <?php if (!$settled && $fr['budget_id']): ?>
-                                            <div><dt>Late fee</dt><dd><?= $due ? ($due['fee'] > 0 ? '+' : '') . formatMoney($due['fee']) : '—' ?></dd></div>
-                                        <?php endif; ?>
-                                    </dl>
-                                    <?php if (!$settled && $fr['budget_id']): ?>
-                                        <small>One-time late fee = <?= number_format($fr['penalty_rate'], 2) ?>% ×
-                                            <?= empty($fr['loan_id']) ? 'budgeted installment' : 'installment due' ?>, only after the due date.</small>
-                                    <?php endif; ?>
-                                    <div class="bp-loan-total">
-                                        <span>Total Payable Today</span>
-                                        <strong><?= $settled ? formatMoney(0) : ($due ? formatMoney($due['total']) : '—') ?></strong>
-                                    </div>
-                                </div>
-                            <?php else: ?>
-                            <div class="bp-meta-row">
-                                <span class="bp-muted">Monthly Limit:</span>
-                                <strong class="bp-meta-limit"><?php echo formatMoney($fr['limit']); ?></strong>
-                            </div>
-                            <div class="bp-meta-row">
-                                <span class="bp-muted">Due Date:</span>
-                                <span><?php echo !empty($fr['due_date']) ? date('M j, Y', strtotime($fr['due_date'])) : '<em class="bp-not-set">Not set</em>'; ?></span>
-                            </div>
-
-                            <?php endif; ?>
-                        </div>
-
-                        <!-- 2. EDIT MODE (Hidden by default until Edit button clicked) -->
-                        <div class="fixed-edit-mode">
-                            <label class="bp-label bp-label--sm">Custom Specific Name</label>
-                            <input type="text" name="fixed[<?php echo $idx; ?>][custom_name]" placeholder="e.g. Son's Maths Class, Car Loan" value="<?php echo htmlspecialchars($fr['custom_name'] ?? ''); ?>" class="bp-input bp-input--full bp-input--left bp-input--mb8" <?php echo $ro; ?>>
-
-                            <label class="bp-label bp-label--sm">Monthly Limit (<?= CURRENCY_CODE ?>)</label>
-                            <input type="number" name="fixed[<?php echo $idx; ?>][limit]" min="0" step="0.01" value="<?php echo $fr['base_limit'] ?? $fr['limit']; ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
-
-                            <label class="bp-label bp-label--sm">Due Date</label>
-                            <input type="date" name="fixed[<?php echo $idx; ?>][due_date]" value="<?php echo htmlspecialchars($fr['due_date'] ?? ''); ?>" class="bp-input bp-input--full bp-input--left bp-input--mb8" <?php echo $ro; ?>>
-
-                            <?php if ($isLoan): ?>
-                                <label class="bp-label bp-label--sm">One-time late fee per installment (%)</label>
-                                <input type="number" name="fixed[<?php echo $idx; ?>][penalty_rate]" min="0" max="100" step="0.01" value="<?php echo htmlspecialchars(isset($fr['penalty_rate']) ? $fr['penalty_rate'] : '0.00'); ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
-
-                                <label class="bp-label bp-label--sm">Loan Duration (Months)</label>
-                                <input type="number" name="fixed[<?php echo $idx; ?>][duration_months]" <?= !empty($fr['loan_id']) ? 'readonly' : '' ?> min="1" step="1" placeholder="e.g. 24" value="<?php echo htmlspecialchars($fr['duration_months'] ?? ''); ?>" class="bp-input bp-input--full bp-input--mb8" <?php echo $ro; ?>>
-                            <?php endif; ?>
-
-                            <div class="bp-edit-actions">
-                                <button type="button" class="cancel-edit-btn bp-btn-secondary bp-btn-secondary--xs">Cancel</button>
-                                <button type="submit" class="bp-btn-success bp-btn-success--xs">Save</button>
-                            </div>
-                        </div>
-
-                        <?php
-                            $historyUrl = $isLoan
-                                ? (!empty($fr['loan_id']) ? URLROOT . '/customer/loans/' . (int)$fr['loan_id'] . '/history' : '')
-                                : URLROOT . '/budget/history/' . (int)$fr['category_id'] . '/' . (int)$fr['budget_id'];
-                            $cardName = $fr['custom_name'] ?: $fr['category_name'];
-                        ?>
-                        <a class="bp-history-link" href="#fixed-history" aria-haspopup="dialog"
-                           aria-controls="fixed-history" aria-label="History for <?= htmlspecialchars($cardName) ?>"
-                           data-card-name="<?= htmlspecialchars($cardName) ?>" data-category="<?= htmlspecialchars($catLower) ?>"
-                           data-history-url="<?= htmlspecialchars($historyUrl) ?>">History</a>
-                        <div class="bp-card-status">
-                            <span class="bp-card-status__label"><?php echo htmlspecialchars($statusBadgeText); ?></span>
-                            <span class="bp-card-status__detail"><?php echo htmlspecialchars($statusDetailText); ?></span>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <!-- ==================== 2. VARIABLE EXPENSES ==================== -->
-        <div class="bp-plan-section">
-            <div class="bp-variable-header">
-                <h4 class="bp-fixed-title">
-                    Variable Expenses
-                </h4>
-                <p class="bp-plan-subtitle">
-                    Flexible everyday household spending (Grocery, Transportation, Clothing, Medicine, etc.).
+    <!-- ===== 3. Variable expenses and savings ===== -->
+    <section class="pending-fixed-card" data-part="variable">
+        <div class="pending-fixed-header">
+            <div>
+                <h3 class="pending-fixed-title">3. Variable Expenses (budget plan)</h3>
+                <p class="pending-fixed-subtitle">
+                    Suggest Plan divides what is left after fixed expenses. Based on:
+                    <a href="https://www.cbsl.gov.lk/sites/default/files/cbslweb_documents/publications/annual_report/2022/en/13_Box_06.pdf"
+                       target="_blank" rel="noopener">Central Bank of Sri Lanka, Annual Report 2022, Box 6</a>.
                 </p>
             </div>
-
-            <div class="plan-grid">
-                <?php 
-                $variableRows = $data['variable_rows'] ?? [];
-                ?>
-                <?php foreach ($variableRows as $vr): ?>
-                    <div class="bp-variable-card">
-                        <strong class="bp-variable-name"><?php echo htmlspecialchars($vr['name']); ?></strong>
-                        <small class="bp-variable-suggested">Suggested: <?php echo formatMoney($vr['suggested']); ?></small>
-                        
-                        <label class="bp-label bp-label--sm">Monthly Limit (<?= CURRENCY_CODE ?>)</label>
-                        <input type="number" name="variable[<?php echo $vr['id'] ?? $vr['category_id']; ?>]" min="0" step="0.01" value="<?php echo $vr['limit']; ?>" class="bp-input bp-input--full" <?php echo $ro; ?>>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <div class="bp-plan-footer">
-            <span>Planned: <strong><?php echo formatMoney($data['total_planned'] ?? 0); ?></strong>
-                <span class="bp-plan-left-space <?php echo $left < 0 ? 'bp-left--over' : 'bp-left--ok'; ?>">
-                    <?php echo $left < 0 ? 'Over by ' . formatMoney(-$left) : 'Left: ' . formatMoney($left); ?>
-                </span>
-            </span>
-            <?php if ($isHead): ?>
-                <button type="submit" class="bp-btn-success">Save Plan</button>
+            <?php if ($data['is_head']): ?>
+                <div class="expense-actions-row">
+                    <select id="planSelect" class="rangetoggle__btn" aria-label="Typical spending in">
+                        <option value="ncpi">All Sri Lanka (NCPI)</option>
+                        <option value="ccpi">Colombo (CCPI)</option>
+                    </select>
+                    <button type="button" id="suggestBtn" class="pending-pay-all-btn">Suggest Plan</button>
+                </div>
             <?php endif; ?>
         </div>
-    </form>
-</section>
-
-<!-- ==================== MODAL FOR ADDING NEW FIXED EXPENSE ==================== -->
-<?php if ($isHead): ?>
-<div id="addFixedModal">
-    <div class="bp-modal-dialog">
-        <div class="bp-modal-header">
-            <h3 class="bp-modal-title">Add New Fixed Expense</h3>
-            <button type="button" id="closeFixedModalBtn" class="bp-modal-close">&times;</button>
+        <div class="pending-fixed-grid">
+            <?php foreach ($rows as $row) if (!$row['fixed']) $card($row); ?>
+            <div class="pending-item-card"><div>
+                <div class="pending-item-top"><strong class="pending-item-name">Savings</strong></div>
+                <label class="expense-label" for="savings">Amount to save (<?= CURRENCY_CODE ?>)</label>
+                <input type="number" id="savings" name="savings" min="0" max="99999999" step="0.01" value="<?= $data['savings'] ?>" class="expense-field" <?= $ro ?>>
+            </div></div>
         </div>
+    </section>
 
-        <form action="<?php echo URLROOT; ?>/customer/budgets" method="post" id="addFixedForm">
-            <input type="hidden" name="action" value="add_fixed">
-
-            <label class="bp-label bp-label--md">Category</label>
-            <select name="category_id" id="modalFixedCategory" required class="bp-input bp-input--full bp-input--left bp-input--mb14 bp-modal-select">
-                <?php 
-                $fixedCats = !empty($data['fixed_categories']) ? $data['fixed_categories'] : [
-                    ['id' => 5, 'name' => 'Rent'],
-                    ['id' => 4, 'name' => 'Tuition'],
-                    ['id' => 6, 'name' => 'Loan']
-                ];
-                foreach ($fixedCats as $fc): ?>
-                    <option value="<?php echo (int)$fc['id']; ?>" data-name="<?php echo strtolower(trim($fc['name'])); ?>">
-                        <?php echo htmlspecialchars($fc['name']); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-
-            <label class="bp-label bp-label--md">Custom Name</label>
-            <input type="text" name="custom_name" placeholder="e.g. Son's Maths Class, Apartment Rent, Car Loan" required class="bp-input bp-input--full bp-input--left bp-input--mb14">
-
-            <label class="bp-label bp-label--md">Amount (<?= CURRENCY_CODE ?>)</label>
-            <input type="number" name="limit" min="0.01" step="0.01" placeholder="0.00" required class="bp-input bp-input--full bp-input--mb14">
-
-            <label class="bp-label bp-label--md">Due Date</label>
-            <input type="date" name="due_date" required class="bp-input bp-input--full bp-input--left bp-input--mb14">
-
-            <!-- Conditional Loan-Only Fields (Hidden for Rent & Tuition) -->
-            <div id="modalLoanOnlyFields">
-                <p class="bp-loan-terms-title">Loan-Specific Terms</p>
-
-                <label class="bp-label bp-label--md">One-time late fee per installment (%)</label>
-                <input type="number" name="penalty_rate" id="modalPenaltyRate" min="0" max="100" step="0.01" placeholder="e.g. 0.05" value="0.00" class="bp-input bp-input--full bp-input--mb12">
-
-                <label class="bp-label bp-label--md">Loan Duration (Months)</label>
-                <input type="number" name="duration_months" id="modalDurationMonths" min="1" step="1" placeholder="e.g. 24" class="bp-input bp-input--full">
-            </div>
-
-            <div class="bp-modal-footer">
-                <button type="button" id="cancelFixedModalBtn" class="bp-btn-secondary">Cancel</button>
-                <button type="submit" class="bp-btn-success">Save Fixed Expense</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Hidden helper form for deleting custom fixed items -->
-<form id="deleteFixedForm" action="<?php echo URLROOT; ?>/customer/budgets" method="post">
-    <input type="hidden" name="action" value="delete_fixed">
-    <input type="hidden" name="budget_id" id="deleteFixedBudgetId" value="">
+    <?php if ($data['is_head']): ?>
+        <div class="expense-actions-row"><button type="button" data-save="variable" class="expense-btn-submit">Save Variable Expenses</button></div>
+    <?php endif; ?>
 </form>
-<?php endif; ?>
 
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-    // 1. Display-Only vs Edit Toggle for Fixed Expense Cards
-    document.querySelectorAll('.fixed-item-card').forEach(function(card) {
-        const displayMode = card.querySelector('.fixed-display-mode');
-        const editMode = card.querySelector('.fixed-edit-mode');
-        const editBtn = card.querySelector('.toggle-edit-btn');
-        const cancelBtn = card.querySelector('.cancel-edit-btn');
-
-        if (editBtn && displayMode && editMode) {
-            editBtn.addEventListener('click', function() {
-                const isEditing = editMode.style.display === 'block';
-                editMode.style.display = isEditing ? 'none' : 'block';
-                displayMode.style.display = isEditing ? 'block' : 'none';
-                editBtn.textContent = isEditing ? '✎ Edit' : 'Close';
-            });
-        }
-
-        if (cancelBtn && displayMode && editMode) {
-            cancelBtn.addEventListener('click', function() {
-                editMode.style.display = 'none';
-                displayMode.style.display = 'block';
-                if (editBtn) editBtn.textContent = '✎ Edit';
-            });
-        }
-
-        const delBtn = card.querySelector('.delete-fixed-btn');
-        if (delBtn) {
-            delBtn.addEventListener('click', function() {
-                const bId = delBtn.getAttribute('data-id');
-                if (bId && confirm('Are you sure you want to remove this fixed expense?')) {
-                    document.getElementById('deleteFixedBudgetId').value = bId;
-                    document.getElementById('deleteFixedForm').submit();
-                }
-            });
-        }
-    });
-
-    // 2. Modal Handling & Conditional Fields for Fixed Expenses
-    const modal = document.getElementById('addFixedModal');
-    const openBtn = document.getElementById('openFixedModalBtn');
-    const closeBtn = document.getElementById('closeFixedModalBtn');
-    const cancelModalBtn = document.getElementById('cancelFixedModalBtn');
-    const catSelect = document.getElementById('modalFixedCategory');
-    const loanOnlyDiv = document.getElementById('modalLoanOnlyFields');
-    const penaltyInput = document.getElementById('modalPenaltyRate');
-    const durationInput = document.getElementById('modalDurationMonths');
-
-    function updateModalFields() {
-        if (!catSelect || !loanOnlyDiv) return;
-        const selectedOption = catSelect.options[catSelect.selectedIndex];
-        const catName = selectedOption ? (selectedOption.getAttribute('data-name') || selectedOption.text).toLowerCase().trim() : '';
-
-        if (catName === 'loan') {
-            loanOnlyDiv.style.display = 'block';
-            if (penaltyInput) penaltyInput.disabled = false;
-            if (durationInput) durationInput.disabled = false;
-        } else {
-            // Rent or Tuition: hide penalty and loan duration fields completely
-            loanOnlyDiv.style.display = 'none';
-            if (penaltyInput) {
-                penaltyInput.value = '0.00';
-                penaltyInput.disabled = true;
-            }
-            if (durationInput) {
-                durationInput.value = '';
-                durationInput.disabled = true;
-            }
-        }
-    }
-
-    if (openBtn && modal) {
-        openBtn.addEventListener('click', function() {
-            modal.style.display = 'flex';
-            updateModalFields();
-        });
-    }
-
-    [closeBtn, cancelModalBtn].forEach(function(btn) {
-        if (btn && modal) {
-            btn.addEventListener('click', function() {
-                modal.style.display = 'none';
-            });
-        }
-    });
-
-    if (modal) {
-        modal.addEventListener('click', function(e) {
-            if (e.target === modal) modal.style.display = 'none';
-        });
-    }
-
-    if (catSelect) {
-        catSelect.addEventListener('change', updateModalFields);
-        updateModalFields(); // Initialize on load
-    }
-});
-</script>
-<?php require APPROOT . '/Views/customer/loan-dialog.php'; ?>
-<script src="<?= URLROOT ?>/public/js/customer/loans.js?v=<?= filemtime(APPROOT . '/../public/js/customer/loans.js') ?>"></script>
+<script src="<?= URLROOT ?>/public/js/customer/budgets.js?v=<?= filemtime(APPROOT . '/../public/js/customer/budgets.js') ?>"></script>
 <?php require APPROOT . '/Views/shared/footer.php'; ?>
