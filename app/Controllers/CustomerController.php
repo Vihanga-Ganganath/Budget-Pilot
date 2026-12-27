@@ -37,7 +37,7 @@ class CustomerController extends Controller {
             Redirect::to('customer/dashboard');
         }
 
-        $data = ['email' => '', 'error' => ''];
+        $data = ['email' => '', 'error' => Flash::pull('login_error')];
 
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $email = is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '';
@@ -103,116 +103,62 @@ class CustomerController extends Controller {
     }
 
     // ===================== HOUSEHOLD =====================
+    // One page: the household, or "Not assigned to a household" with Create and Join.
     public function household() {
-        $householdId = $this->requireHousehold();
-        $isHead      = CustomerSession::isHead();
-        $data        = ['form' => '', 'old' => [], 'error' => ''];
-
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            CustomerSession::requireHead('customer/household');
-            $id = (int) ($_POST['id'] ?? 0);
-
-            if (($_POST['action'] ?? '') == 'remove') {
-                if ($this->householdModel->removeMember($id, $householdId)) {
-                    Flash::set('customer_flash', 'Family member removed. Their past records were kept.', 'success');
-                } else {
-                    Flash::set('customer_error', 'This person could not be removed.');
-                }
-                Redirect::to('customer/household');
-            }
-            if (($_POST['action'] ?? '') == 'new_code') {
-                $this->householdModel->resetJoinCode($householdId);
-                Flash::set('customer_flash', 'New household code created. The old code no longer works.', 'success');
-                Redirect::to('customer/household');
-            }
-
-            $member = $id ? $this->householdModel->getMember($id, $householdId) : null;
-            if ($id && !$member) CustomerSession::deny('This person is not in your household.', 'customer/household');
-            $managed  = !$member || $member['household_managed'];
-            $role     = ($_POST['household_role'] ?? '') == 'viewer' ? 'viewer' : 'member';
-            // People who joined with a code keep their own name, email and password.
-            $name     = $managed ? trim($_POST['name'] ?? '') : $member['name'];
-            $email    = $managed ? strtolower(trim($_POST['email'] ?? '')) : $member['email'];
-            $password = $managed ? ($_POST['password'] ?? '') : '';
-            $error    = $this->checkMember($id, $name, $email, $password);
-
-            if ($error == '') {
-                // A role-only edit for a self-registered member never writes their email.
-                $result = $managed ? $this->authModel->checkEmailAvailability($email, $id) : true;
-                if ($result === true) {
-                    if ($id == 0) {
-                        $this->householdModel->addMember($householdId, $name, $email, $password, $role);
-                    } else {
-                        $this->householdModel->updateMember($id, $householdId, $name, $email, $password, $role);
-                    }
-                    Flash::set('customer_flash', $id ? 'Family member updated.' : 'Family member added. They can now log in with this email.', 'success');
-                    Redirect::to('customer/household');
-                }
-                $error = $result === 'duplicate' ? 'This email is already registered.' : 'Could not save this member. Please try again.';
-            }
-
-            $data['form']  = ($id == 0) ? 'add' : 'edit';
-            $data['old']   = ['id' => $id, 'name' => $name, 'email' => $email, 'household_role' => $role, 'household_managed' => $managed];
-            $data['error'] = $error;
-        }
-
-        if ($isHead && isset($_GET['add'])) $data['form'] = 'add';
-        if ($isHead && isset($_GET['edit'])) {
-            $member = $this->householdModel->getMember((int) $_GET['edit'], $householdId);
-            if ($member) {
-                $data['form'] = 'edit';
-                $data['old']  = $member;
-            }
-        }
-
-        $data['is_head'] = $isHead;
-        $data['join_code'] = $isHead ? $this->householdModel->getJoinCode($householdId) : '';
-        $data['notice_error'] = Flash::pull('customer_error');
-        $data['members'] = $this->householdModel->getMembers($householdId);
-        $data['summary'] = $this->householdModel->getSummary($householdId);
-        $data['flash']   = Flash::pullMessage('customer_flash');
-
-        $this->view('customer/household', $data);
-    }
-
-    // Shown to customers who are not in a household yet.
-    public function householdSetup() {
         $this->requireCustomer();
-        if (!empty($_SESSION['household_id'])) Redirect::to('customer/household');
+        $userId      = (int) $_SESSION['user_id'];
+        $householdId = (int) ($_SESSION['household_id'] ?? 0);
+        if ($_SERVER['REQUEST_METHOD'] == 'POST') $this->changeHousehold($userId, $householdId);
 
-        $userId = (int) $_SESSION['user_id'];
-        $data = ['error' => '', 'name' => $_SESSION['user_name'] . "'s Household", 'code' => ''];
-
-        if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            $action = $_POST['action'] ?? '';
-            if ($action == 'create') {
-                $data['name'] = trim(is_string($_POST['name'] ?? null) ? $_POST['name'] : '');
-                if ($data['name'] == '' || strlen($data['name']) > 100) {
-                    $data['error'] = 'Enter a household name of up to 100 characters.';
-                } else {
-                    $this->householdModel->createHousehold($userId, $data['name']);
-                    Flash::set('customer_flash', 'Your household is ready.', 'success');
-                    Redirect::to('customer/household');
-                }
-            } elseif ($action == 'join') {
-                $data['code'] = trim(is_string($_POST['code'] ?? null) ? $_POST['code'] : '');
-                if ($this->householdModel->joinHousehold($userId, $data['code'])) {
-                    Flash::set('customer_flash', 'You have joined the household.', 'success');
-                    Redirect::to('customer/household');
-                }
-                $data['error'] = 'This household code is not valid. Ask the account holder for the current one.';
-            }
+        $data = ['flash' => Flash::pullMessage('customer_flash'), 'error' => Flash::pull('customer_error')];
+        if (!$householdId) {
+            $data['invites'] = $this->householdModel->getReceivedInvites($userId);
+            $this->view('customer/household-setup', $data);
+            return;
         }
 
-        $this->view('customer/household-setup', $data);
+        $isHead = CustomerSession::isHead();
+        $this->view('customer/household', $data + [
+            'is_head'   => $isHead,
+            'join_code' => $isHead ? Household::formatCode($this->householdModel->getJoinCode($householdId)) : '',
+            'invites'   => $isHead ? $this->householdModel->getSentInvites($householdId) : [],
+            'members'   => $this->householdModel->getMembers($householdId),
+            'summary'   => $this->householdModel->getSummary($householdId)
+        ]);
     }
 
-    private function checkMember($id, $name, $email, $password) {
-        if ($name == '' || $email == '') return 'Please enter the name and email.';
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return 'Please enter a valid email address.';
-        if ($id == 0 && $password == '') return 'Please enter a password for the new member.';
-        if ($password != '' && strlen($password) < 8) return 'Password must be at least 8 characters.';
-        return '';
+    // Every button on the Household page. The model returns '' or the error to show.
+    private function changeHousehold($userId, $householdId) {
+        $post   = array_filter($_POST, 'is_string');
+        $action = $post['action'] ?? '';
+        $id     = (int) ($post['id'] ?? 0);
+        if (in_array($action, ['invite', 'cancel', 'remove'], true)) CustomerSession::requireHead('customer/household');
+
+        $error = 'Please choose a valid action.';
+        $done  = '';
+        if ($action == 'create') {
+            $name  = trim($post['name'] ?? '');
+            $error = $name == '' || mb_strlen($name) > 100
+                ? 'Enter a household name of up to 100 characters.'
+                : $this->householdModel->createHousehold($userId, $name);
+            $done  = 'Your household is ready.';
+        } elseif ($action == 'join') {
+            $error = $this->householdModel->acceptInvite($id, $userId, $post['code'] ?? '');
+            $done  = 'You have joined the household.';
+        } elseif ($action == 'invite') {
+            $error = $this->householdModel->sendInvite($householdId, $userId, $post['email'] ?? '');
+            $done  = 'Request sent. They will find the household code in their notifications.';
+        } elseif ($action == 'cancel') {
+            $error = $this->householdModel->cancelInvite($id, $householdId);
+            $done  = 'Request cancelled.';
+        } elseif ($action == 'remove') {
+            $error = $this->householdModel->removeMember($id, $householdId);
+            $done  = 'Member removed. Their past records were kept.';
+        }
+
+        if ($error) Flash::set('customer_error', $error);
+        else Flash::set('customer_flash', $done, 'success');
+        Redirect::to('customer/household');
     }
 
     // ===================== SETTINGS =====================
@@ -344,7 +290,6 @@ class CustomerController extends Controller {
         $data        = ['error' => '', 'old' => []];
 
         if ($_SERVER['REQUEST_METHOD'] == 'POST') {
-            CustomerSession::requireSpender('customer/addExpense');
             $old         = array_filter($_POST, 'is_string');
             $id          = (int) ($old['id'] ?? 0);
             $amount      = round((float) ($old['amount'] ?? 0), 2);
@@ -372,7 +317,7 @@ class CustomerController extends Controller {
                 Redirect::to('customer/addExpense');
             }
             $data['old'] = $old;
-        } elseif (isset($_GET['edit']) && CustomerSession::canSpend()) {
+        } elseif (isset($_GET['edit'])) {
             $data['old'] = $service->findEditable((int) $_GET['edit'], $householdId, $userId, CustomerSession::isHead());
             if (!$data['old']) CustomerSession::deny('You cannot change this expense.', 'customer/addExpense');
         }
@@ -385,8 +330,7 @@ class CustomerController extends Controller {
     }
 
     public function markAsPaid() {
-        $this->requireCustomer();
-        CustomerSession::requireSpender('customer/addExpense');
+        $this->requireHousehold();
         $budgetId = (int) ($_POST['budget_id'] ?? 0);
         if ($budgetId > 0) {
             $ok = $this->budgetModel->markBudgetAsPaid($budgetId, (int) $_SESSION['user_id'], $_SESSION['household_id'], CustomerSession::isHead());
@@ -401,8 +345,7 @@ class CustomerController extends Controller {
             Redirect::to('customer/addExpense');
         }
 
-        $this->requireCustomer();
-        CustomerSession::requireSpender('customer/addExpense');
+        $this->requireHousehold();
         $count = $this->budgetModel->markAllBudgetsAsPaid((int) $_SESSION['user_id'], $_SESSION['household_id'], CustomerSession::isHead());
         Flash::set('customer_flash', $count > 0
             ? "{$count} pending fixed payments have been marked as paid and recorded."

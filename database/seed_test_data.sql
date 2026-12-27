@@ -73,8 +73,7 @@ SELECT 'Perera Family - Kotte', @head FROM DUAL
 WHERE @head IS NOT NULL AND NOT EXISTS (SELECT 1 FROM households WHERE created_by_user_id = @head);
 
 SET @family = (SELECT MIN(id) FROM households WHERE created_by_user_id = @head AND name = 'Perera Family - Kotte');
-UPDATE users SET household_id = @family, household_role = IF(id = @head, 'head', 'member'),
-    household_managed = IF(id = @head, 0, 1)
+UPDATE users SET household_id = @family, household_role = IF(id = @head, 'head', 'member')
 WHERE id IN (@head, @member) AND household_id IS NULL AND @family IS NOT NULL;
 
 INSERT INTO incomes (user_id, household_id, source, amount, month, year)

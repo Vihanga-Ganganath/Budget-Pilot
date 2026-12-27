@@ -30,7 +30,7 @@ $card = function ($row) use ($ro, $data, $link, $historyList) {
     $isLoan = isset($row['loan_id']);
     $paid   = $row['is_paid'] && $row['fixed'];
     $isUtility = $row['name'] === BudgetModel::UTILITY;
-    $canPay    = $isLoan || ($row['category'] ?? '') === 'Loan' ? CustomerSession::isHead() : CustomerSession::canSpend(); // only the head pays loans
+    $canPay    = $isLoan || ($row['category'] ?? '') === 'Loan' ? CustomerSession::isHead() : true; // only the head pays loans
     ?>
     <div class="pending-item-card"><div>
         <div class="pending-item-top">
