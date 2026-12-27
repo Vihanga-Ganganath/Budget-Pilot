@@ -1,106 +1,78 @@
 <?php
+require_once APPROOT . '/Models/Shared/AccountEmail.php';
+require_once APPROOT . '/Models/Shared/Notification.php';
 require_once APPROOT . '/Models/Customer/IncomeModel.php';
 /*
- * Household model - family members of the logged-in account holder.
- * Tables used: households, users, user_profiles, budgets, transactions
+ * Household model - creating a household, inviting people and removing them.
+ * Two roles only: 'head' (created the household) and 'member'.
+ * Tables used: households, household_invites, users, incomes, budgets, transactions
+ *
+ * The methods that change something return '' when they worked, or the error to show.
  */
 class Household {
+    private const HAS_HOUSEHOLD = 'You already belong to a household. You can only be in one at a time.';
+
     private $db;
 
     public function __construct($db = null) {
         $this->db = $db ?? (new Database())->getConnection();
     }
 
-    // The user's confirmed household and role. Both are null when the user has none.
-    // A household without a role is not a confirmed membership, so it gives no access.
+    // ===================== WHO IS IN WHAT =====================
+
+    // Login check: household and role of an ACTIVE customer. False when the account is
+    // suspended, locked or deleted. Both values are null when they have no household.
     public function getMembership($userId) {
         $stmt = $this->db->prepare(
-            "SELECT u.household_id, u.household_role, h.created_by_user_id
-             FROM users u JOIN households h ON h.id = u.household_id
-             WHERE u.id = ? AND u.role = 'customer'"
+            "SELECT household_id, household_role FROM users
+             WHERE id = ? AND role = 'customer' AND account_status = 'active'"
         );
         $stmt->execute([(int) $userId]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if ($row && empty($row['household_role']) && (int) $row['created_by_user_id'] === (int) $userId) {
-            $row['household_role'] = 'head';
-            $stmt = $this->db->prepare("UPDATE users SET household_role = 'head' WHERE id = ? AND household_role IS NULL");
-            $stmt->execute([(int) $userId]);
-        }
-        if (!$row || empty($row['household_role'])) {
-            return ['household_id' => null, 'household_role' => null];
-        }
-        return ['household_id' => (int) $row['household_id'], 'household_role' => $row['household_role']];
+        return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    // The household a person belongs to, whatever their account status is.
+    // Income records use this, so a suspended member's months stay with the household.
     public function getHouseholdId($userId) {
-        return $this->getMembership($userId)['household_id'];
-    }
-
-    // ===================== CREATE / JOIN / LEAVE =====================
-
-    // Creates a household for a user who has none and makes them the head.
-    public function createHousehold($userId, $name) {
-        return $this->changeMembership($userId, function () use ($userId, $name) {
-            $stmt = $this->db->prepare('INSERT INTO households (name, created_by_user_id) VALUES (?, ?)');
-            $stmt->execute([$name, (int) $userId]);
-            return [(int) $this->db->lastInsertId(), 'head'];
-        });
-    }
-
-    // Joins the household that owns this code, as a member. Returns its id, or null.
-    public function joinHousehold($userId, $code) {
-        $household = $this->findByJoinCode($code);
-        if (!$household) return null;
-        $id = $this->changeMembership($userId, function () use ($household) {
-            return [$household, 'member'];
-        });
-        if ($id) $this->notifyJoined($id, $userId);
-        return $id;
-    }
-
-    // Moves a user without a household into one. Past months of income stay where
-    // they were earned; the current month goes with the user.
-    private function changeMembership($userId, callable $target) {
-        $userId = (int) $userId;
-        $this->db->beginTransaction();
-        try {
-            $lock = $this->db->prepare("SELECT id FROM users WHERE id = ? AND role = 'customer' FOR UPDATE");
-            $lock->execute([$userId]);
-            if (!$lock->fetchColumn() || $this->getHouseholdId($userId)) {
-                $this->db->rollBack();
-                return null;
-            }
-            $incomes = new IncomeModel($this->db);
-            $incomes->fillMissingMonths($userId);
-            [$householdId, $role] = $target();
-            $stmt = $this->db->prepare('UPDATE users SET household_id = ?, household_role = ?, household_managed = 0 WHERE id = ?');
-            $stmt->execute([$householdId, $role, $userId]);
-            $incomes->moveCurrentMonth($userId, $householdId);
-            $this->db->commit();
-            return $householdId;
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            throw $e;
-        }
-    }
-
-    public function findByJoinCode($code) {
-        $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $code));
-        if (strlen($code) !== 8) return null;
-        $stmt = $this->db->prepare('SELECT id FROM households WHERE join_code = ?');
-        $stmt->execute([$code]);
+        $stmt = $this->db->prepare("SELECT household_id FROM users WHERE id = ? AND role = 'customer'");
+        $stmt->execute([(int) $userId]);
         return ((int) $stmt->fetchColumn()) ?: null;
     }
 
-    // The code the head shares. Created the first time it is needed.
+    // Everyone in the household (head first).
+    public function getMembers($householdId) {
+        $stmt = $this->db->prepare(
+            "SELECT id, name, email, household_role FROM users
+             WHERE household_id = ? ORDER BY household_role = 'head' DESC, name"
+        );
+        $stmt->execute([$householdId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    // ===================== CREATE =====================
+
+    // Makes a household with its own code. The person who creates it is the head.
+    public function createHousehold($userId, $name) {
+        return $this->transaction(function () use ($userId, $name) {
+            if (!$this->lockCustomer($userId)) return 'Your account is not active.';
+            if ($this->getHouseholdId($userId)) return self::HAS_HOUSEHOLD;
+
+            $stmt = $this->db->prepare('INSERT INTO households (name, created_by_user_id) VALUES (?, ?)');
+            $stmt->execute([$name, (int) $userId]);
+            $householdId = (int) $this->db->lastInsertId();
+            $this->getJoinCode($householdId);
+            $this->putInHousehold($userId, $householdId, 'head');
+            return '';
+        });
+    }
+
+    // The household code. Households made before codes existed get one here.
     public function getJoinCode($householdId) {
         $stmt = $this->db->prepare('SELECT join_code FROM households WHERE id = ?');
         $stmt->execute([(int) $householdId]);
-        return $stmt->fetchColumn() ?: $this->resetJoinCode($householdId);
-    }
+        $code = $stmt->fetchColumn();
+        if ($code) return $code;
 
-    // Replaces the code, so the old one stops working.
-    public function resetJoinCode($householdId) {
         $letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0 or 1
         $stmt = $this->db->prepare('UPDATE households SET join_code = ? WHERE id = ?');
         for ($try = 0; ; $try++) {
@@ -115,109 +87,131 @@ class Household {
         }
     }
 
-    public function notifyJoined($householdId, $userId) {
-        try {
+    // ===================== INVITES =====================
+
+    // Step 1: the head enters an email. Saves a pending invite and notifies that person.
+    public function sendInvite($householdId, $headId, $email) {
+        return $this->transaction(function () use ($householdId, $headId, $email) {
+            $person = AccountEmail::forLogin($this->db, $email, 'customer');
+            if (!$person || $person['email_verification_pending'] || !$this->lockCustomer($person['id'])) {
+                return 'No active customer account uses this email. Ask them to sign up first.';
+            }
+            if ($this->getHouseholdId($person['id'])) return 'This person already belongs to a household.';
+
             $stmt = $this->db->prepare(
-                "INSERT INTO notifications (user_id, title, message, type, is_read, created_at)
-                 SELECT h.id, 'Family member joined', CONCAT(m.name, ' joined your household with the household code.'), 'family_invite', 0, NOW()
-                 FROM users h JOIN users m ON m.id = ?
-                 WHERE h.household_id = ? AND h.household_role = 'head' AND h.id <> m.id"
+                "SELECT COUNT(*) FROM household_invites WHERE household_id = ? AND invited_user_id = ? AND status = 'pending'"
             );
-            $stmt->execute([(int) $userId, (int) $householdId]);
-        } catch (Throwable $e) { error_log('Household notification failed: '.$e->getMessage()); }
+            $stmt->execute([$householdId, $person['id']]);
+            if ($stmt->fetchColumn()) return 'You already sent a request to this person.';
+
+            $code = $this->getJoinCode($householdId);
+            $stmt = $this->db->prepare(
+                'INSERT INTO household_invites (household_id, invited_user_id, invited_by_user_id, join_code) VALUES (?, ?, ?, ?)'
+            );
+            $stmt->execute([$householdId, $person['id'], $headId, $code]);
+            $inviteId = (int) $this->db->lastInsertId();
+
+            $stmt = $this->db->prepare(
+                'SELECT u.name AS head, h.name AS household FROM users u JOIN households h ON h.id = u.household_id WHERE u.id = ?'
+            );
+            $stmt->execute([$headId]);
+            $from = $stmt->fetch(PDO::FETCH_ASSOC);
+            (new Notification($this->db))->createForUser(
+                (int) $person['id'],
+                'Household request',
+                "{$from['head']} asked you to join \"{$from['household']}\". Your household code is "
+                    . self::formatCode($code) . '. Enter it on your Household page to join.',
+                'family_invite',
+                'household_invite:' . $inviteId
+            );
+            return '';
+        });
     }
 
-    // Everyone in the household (account holder first).
-    public function getMembers($householdId) {
+    // Step 2: the invited person enters the code from their notification and becomes a member.
+    public function acceptInvite($inviteId, $userId, $code) {
+        return $this->transaction(function () use ($inviteId, $userId, $code) {
+            if (!$this->lockCustomer($userId)) return 'Your account is not active.';
+            if ($this->getHouseholdId($userId)) return self::HAS_HOUSEHOLD;
+
+            $stmt = $this->db->prepare(
+                "SELECT household_id, invited_by_user_id, join_code FROM household_invites
+                 WHERE id = ? AND invited_user_id = ? AND status = 'pending' FOR UPDATE"
+            );
+            $stmt->execute([(int) $inviteId, (int) $userId]);
+            $invite = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$invite) return 'This request is no longer available.';
+
+            $code = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code)); // "abcd-2345" is fine too
+            if ($code !== $invite['join_code']) return 'This code is not correct. Check it in your notifications.';
+
+            $stmt = $this->db->prepare("UPDATE household_invites SET status = 'accepted' WHERE id = ?");
+            $stmt->execute([(int) $inviteId]);
+            $this->putInHousehold($userId, (int) $invite['household_id'], 'member');
+
+            $stmt = $this->db->prepare('SELECT name FROM users WHERE id = ?');
+            $stmt->execute([(int) $userId]);
+            (new Notification($this->db))->createForUser(
+                (int) $invite['invited_by_user_id'],
+                'Household member joined',
+                $stmt->fetchColumn() . ' joined your household.',
+                'family_invite'
+            );
+            return '';
+        });
+    }
+
+    // The head takes back a request, for example after a wrong email.
+    public function cancelInvite($inviteId, $householdId) {
         $stmt = $this->db->prepare(
-            "SELECT u.id, u.name, u.email, u.household_role, u.household_managed, p.profile_picture_url
-             FROM users u
-             LEFT JOIN user_profiles p ON p.user_id = u.id
-             WHERE u.household_id = ? AND u.household_role IS NOT NULL
-             ORDER BY u.household_role = 'head' DESC, u.name"
+            "UPDATE household_invites SET status = 'cancelled' WHERE id = ? AND household_id = ? AND status = 'pending'"
+        );
+        $stmt->execute([(int) $inviteId, (int) $householdId]);
+        return $stmt->rowCount() ? '' : 'This request is no longer pending.';
+    }
+
+    // Requests this household has sent (head's page).
+    public function getSentInvites($householdId) {
+        $stmt = $this->db->prepare(
+            "SELECT i.id, u.name, u.email FROM household_invites i JOIN users u ON u.id = i.invited_user_id
+             WHERE i.household_id = ? AND i.status = 'pending' ORDER BY i.id DESC"
         );
         $stmt->execute([$householdId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    // One family member (a member or viewer of this household, never the head). Returns the row or false.
-    public function getMember($id, $householdId) {
+    // Requests waiting for this customer ("Not assigned" page).
+    public function getReceivedInvites($userId) {
         $stmt = $this->db->prepare(
-            "SELECT id, name, email, household_role, household_managed FROM users
-             WHERE id = ? AND household_id = ? AND household_role IN ('member','viewer')"
+            "SELECT i.id, h.name AS household, u.name AS head FROM household_invites i
+             JOIN households h ON h.id = i.household_id JOIN users u ON u.id = i.invited_by_user_id
+             WHERE i.invited_user_id = ? AND i.status = 'pending' ORDER BY i.id DESC"
         );
-        $stmt->execute([$id, $householdId]);
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->execute([(int) $userId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    // True if another customer already uses this email ($exceptId = the user being edited).
-    public function emailUsed($email, $exceptId = 0) {
-        $stmt = $this->db->prepare("SELECT COUNT(*) FROM users WHERE email = ? AND role = 'customer' AND id <> ?");
-        $stmt->execute([$email, $exceptId]);
-        return $stmt->fetchColumn() > 0;
-    }
+    // ===================== REMOVE =====================
 
-    // Adds a family member under the account holder's household.
-    public function addMember($householdId, $name, $email, $password, $role = 'member') {
-        $stmt = $this->db->prepare(
-            "INSERT INTO users (household_id, role, household_role, household_managed, name, email, password_hash)
-             VALUES (?, 'customer', ?, 1, ?, ?, ?)"
-        );
-        $stmt->execute([$householdId, self::memberRole($role), $name, $email, password_hash($password, PASSWORD_DEFAULT)]);
-
-        $newMemberId = (int)$this->db->lastInsertId();
-        $stmt = $this->db->prepare("INSERT INTO user_profiles (user_id, preferred_currency) VALUES (?, ?)");
-        $stmt->execute([$newMemberId, CURRENCY_CODE]);
-        try {
-            $notice = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) VALUES (?, 'Family account created', 'You have been added as a member of a Budget Pilot household.', 'family_invite', 0, NOW())");
-            $notice->execute([$newMemberId]);
-            $head = $this->db->prepare("INSERT INTO notifications (user_id,title,message,type,is_read,created_at) SELECT id,'Family member added',?, 'family_invite',0,NOW() FROM users WHERE household_id=? AND household_role='head' AND id<>?");
-            $head->execute([$name . ' has been added to your household.', (int)$householdId, $newMemberId]);
-        } catch (Throwable $e) { error_log('Household notification failed: '.$e->getMessage()); }
-    }
-
-    // The head can give 'member' or 'viewer' only.
-    private static function memberRole($role) {
-        return $role === 'viewer' ? 'viewer' : 'member';
-    }
-
-    // Updates the role of a member or viewer. The name, email and password change only when
-    // the head created that login. People who joined with a code keep control of their account.
-    public function updateMember($id, $householdId, $name, $email, $password, $role = 'member') {
-        $where = "WHERE id = ? AND household_id = ? AND household_role IN ('member','viewer')";
-        $stmt = $this->db->prepare("UPDATE users SET household_role = ? $where");
-        $stmt->execute([self::memberRole($role), $id, $householdId]);
-
-        $stmt = $this->db->prepare("UPDATE users SET name = ?, email = ? $where AND household_managed = 1");
-        $stmt->execute([$name, $email, $id, $householdId]);
-        if ($password != '') {
-            $stmt = $this->db->prepare("UPDATE users SET password_hash = ? $where AND household_managed = 1");
-            $stmt->execute([password_hash($password, PASSWORD_DEFAULT), $id, $householdId]);
-        }
-    }
-
-    // Takes a person out of the household. Their account and all past records are kept.
+    // Takes a member out. This month's income leaves with them (A04). Past months stay here.
     public function removeMember($id, $householdId) {
-        $this->db->beginTransaction();
-        try {
+        return $this->transaction(function () use ($id, $householdId) {
             $stmt = $this->db->prepare(
-                "SELECT id FROM users WHERE id = ? AND household_id = ? AND household_role IN ('member','viewer') FOR UPDATE"
+                "SELECT id FROM users WHERE id = ? AND household_id = ? AND household_role = 'member' FOR UPDATE"
             );
             $stmt->execute([$id, $householdId]);
-            if (!$stmt->fetchColumn()) {
-                $this->db->rollBack();
-                return false;
-            }
-            (new IncomeModel($this->db))->fillMissingMonths($id);
-            $stmt = $this->db->prepare('UPDATE users SET household_id = NULL, household_role = NULL, household_managed = 0 WHERE id = ?');
+            if (!$stmt->fetchColumn()) return 'This person could not be removed.';
+
+            $incomes = new IncomeModel($this->db);
+            $incomes->fillMissingMonths($id);
+            $stmt = $this->db->prepare('UPDATE users SET household_id = NULL, household_role = NULL WHERE id = ?');
             $stmt->execute([$id]);
-            $this->db->commit();
-            return true;
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            throw $e;
-        }
+            $incomes->moveCurrentMonth($id, null);
+            return '';
+        });
     }
+
+    // ===================== SUMMARY =====================
 
     // This month's budget, money spent by everyone, and what is left.
     public function getSummary($householdId) {
@@ -238,5 +232,46 @@ class Household {
 
         return ['budget' => $budget, 'spent' => $spent, 'left' => $budget - $spent];
     }
+
+    // ===================== HELPERS =====================
+
+    // ABCD2345 -> ABCD-2345
+    public static function formatCode($code) {
+        return implode('-', str_split($code, 4));
+    }
+
+    // Locks the user's row, so two clicks at once cannot give them two households.
+    private function lockCustomer($userId) {
+        $stmt = $this->db->prepare(
+            "SELECT id FROM users WHERE id = ? AND role = 'customer' AND account_status = 'active' FOR UPDATE"
+        );
+        $stmt->execute([(int) $userId]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    // Past months of income stay as they were. This month goes to the new household.
+    // Other requests to this person are closed, because they can only be in one household.
+    private function putInHousehold($userId, $householdId, $role) {
+        $incomes = new IncomeModel($this->db);
+        $incomes->fillMissingMonths($userId);
+        $stmt = $this->db->prepare('UPDATE users SET household_id = ?, household_role = ? WHERE id = ?');
+        $stmt->execute([$householdId, $role, (int) $userId]);
+        $incomes->moveCurrentMonth($userId, $householdId);
+
+        $stmt = $this->db->prepare("UPDATE household_invites SET status = 'cancelled' WHERE invited_user_id = ? AND status = 'pending'");
+        $stmt->execute([(int) $userId]);
+    }
+
+    // Saves everything together, or nothing when there is an error.
+    private function transaction(callable $work) {
+        $this->db->beginTransaction();
+        try {
+            $error = $work();
+            $error === '' ? $this->db->commit() : $this->db->rollBack();
+            return $error;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+    }
 }
-?>

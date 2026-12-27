@@ -27,11 +27,12 @@ Enter income and fixed expenses first. The Budgets page then divides the money l
 
 | Role | Can do |
 | --- | --- |
-| Head | Everything, including budgets, incomes, loans and people |
-| Member | Add expenses, pay rent and tuition, use the cart |
-| Viewer | Look only |
+| Head | Created the household. Everything, including budgets, incomes, loans and people |
+| Member | Add expenses, pay rent and tuition, use the cart and shared shopping lists |
 
-A customer without a household is asked to create one, or join one with the code on the head's Household page.
+New customers start without a household. On the Household page they create one, or join one: the head adds them by email, they get the household code in their notifications and enter it. A customer can be in one household only.
+
+If your database is older, import `schema.sql` again. It adds the `household_invites` table, turns viewers into members and keeps existing records.
 
 All demo accounts use the password `PilotDemo!42`. Use the matching portal.
 

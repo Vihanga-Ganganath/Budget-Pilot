@@ -200,14 +200,9 @@ class CartController extends Controller {
         Redirect::to('cart');
     }
 
-    // The cart is for the head and members. Viewers can browse products only.
+    // The cart needs a household. The head and members can both use it.
     private function requireShopper(): int {
-        $household = CustomerSession::requireHousehold();
-        if (!CustomerSession::canSpend()) {
-            Flash::set('cart_flash', 'You have view-only access, so you cannot use the cart.', 'error');
-            Redirect::to('customer/grocery');
-        }
-        return $household;
+        return CustomerSession::requireHousehold();
     }
 
     private function requireCartPost(): int {

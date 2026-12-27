@@ -2,10 +2,9 @@
 <?php
 $old = $data['old'];
 $editing = !empty($old['id']);
-$isHead   = CustomerSession::isHead();
-$canSpend = CustomerSession::canSpend(); // viewers can only look
+$isHead  = CustomerSession::isHead();
 // Loans are paid by the account holder only.
-$payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($isHead || strtolower(trim($p['category_name'])) !== 'loan'));
+$payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $isHead || strtolower(trim($p['category_name'])) !== 'loan');
 ?>
 
 <header class="content-header">
@@ -21,9 +20,6 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
 
 <?php if (!empty($data['notice_error'])): ?>
     <p class="text-danger mb-16"><?php echo htmlspecialchars($data['notice_error']); ?></p>
-<?php endif; ?>
-<?php if (!$canSpend): ?>
-    <p class="text-muted mb-16">You have view-only access. Only the account holder and members can add expenses.</p>
 <?php endif; ?>
 
 <!-- ===== PENDING FIXED PAYMENTS (One-Click Pay) ===== -->
@@ -86,7 +82,7 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
                             Paid it (<?php echo formatMoney($pf['amount']); ?>)
                         </button>
                     </form>
-                    <?php elseif ($canSpend): ?>
+                    <?php else: ?>
                         <small class="text-muted">Only the account holder can pay loans.</small>
                     <?php endif; ?>
                 </div>
@@ -97,7 +93,6 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
 
 <div class="expense-layout">
     <!-- ===== Form ===== -->
-    <?php if ($canSpend): ?>
     <section class="expense-card" id="expenseForm">
         <?php if ($editing): ?><h3 class="mb-12 fs-18">Edit Expense</h3><?php endif; ?>
         <form method="post" action="<?php echo URLROOT; ?>/customer/addExpense">
@@ -129,7 +124,6 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
             </div>
         </form>
     </section>
-    <?php endif; ?>
 
     <!-- ===== This month: spent / limit per category ===== -->
     <section class="expense-card">
@@ -179,7 +173,7 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
                     <strong class="dashboard-tx-amount"><?= formatMoney($e['amount']) ?></strong>
                     <?php if ($e['loan_id']): ?>
                         <small class="text-muted d-block">Loan payment</small>
-                    <?php elseif ($isHead || ($canSpend && (int) $e['user_id'] === (int) $_SESSION['user_id'])): ?>
+                    <?php elseif ($isHead || (int) $e['user_id'] === (int) $_SESSION['user_id']): ?>
                         <form method="post" action="<?= URLROOT ?>/customer/addExpense" class="m-0" onsubmit="return confirm('Delete this expense?')">
                             <input type="hidden" name="id" value="<?= (int) $e['id'] ?>">
                             <a href="<?= URLROOT ?>/customer/addExpense?edit=<?= (int) $e['id'] ?>#expenseForm" class="expense-link">Edit</a>

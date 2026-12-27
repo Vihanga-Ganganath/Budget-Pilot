@@ -27,8 +27,7 @@ CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     household_id INT,
     role ENUM('customer', 'supplier', 'admin') DEFAULT 'customer',
-    household_role ENUM('head', 'member', 'viewer') NULL DEFAULT NULL,
-    household_managed TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'Login was created by the household head',
+    household_role ENUM('head', 'member') NULL DEFAULT NULL,
     name VARCHAR(100) NOT NULL,
     email VARCHAR(150) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -43,6 +42,22 @@ CREATE TABLE IF NOT EXISTS users (
     last_login_at TIMESTAMP NULL,
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE SET NULL,
     UNIQUE KEY unique_email (email)
+) ENGINE=InnoDB;
+
+-- Household requests. The head invites by email; the person joins with the code.
+CREATE TABLE IF NOT EXISTS household_invites (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    household_id INT NOT NULL,
+    invited_user_id INT NOT NULL,
+    invited_by_user_id INT NOT NULL,
+    join_code VARCHAR(12) NOT NULL,
+    status ENUM('pending', 'accepted', 'cancelled') NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_invites_user_status (invited_user_id, status),
+    INDEX idx_invites_household_status (household_id, status),
+    FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE,
+    FOREIGN KEY (invited_user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (invited_by_user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Transaction Categories
@@ -674,6 +689,15 @@ LEFT JOIN transaction_categories tc ON tc.id = b.category_id;
 INSERT INTO product_categories (id, name)
 SELECT 1, 'General' FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM product_categories);
+
+-- Older databases: only head and member exist now. Viewers become members, and a household
+-- without a role is confirmed for its creator and cleared for anyone else.
+UPDATE users SET household_role = 'member' WHERE household_role = 'viewer';
+ALTER TABLE users MODIFY household_role ENUM('head', 'member') NULL DEFAULT NULL;
+ALTER TABLE users DROP COLUMN IF EXISTS household_managed;
+UPDATE users u JOIN households h ON h.id = u.household_id AND h.created_by_user_id = u.id
+SET u.household_role = 'head' WHERE u.household_role IS NULL;
+UPDATE users SET household_id = NULL WHERE household_role IS NULL;
 
 -- Older databases used a longer name for this category.
 UPDATE transaction_categories SET name = 'Utility Bills'

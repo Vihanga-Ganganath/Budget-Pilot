@@ -11,7 +11,7 @@ class BudgetController extends Controller {
 
     // The "Paid it" buttons. /budget/pay runs this.
     public function pay() {
-        $householdId = CustomerSession::requireSpender('customer/budgets');
+        $householdId = CustomerSession::requireHousehold();
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $userId = (int) $_SESSION['user_id'];
             $paid = isset($_POST['bill'])
