@@ -83,12 +83,18 @@ FROM users u WHERE u.id IN (@head, @member) AND u.household_id = @family
   AND NOT EXISTS (SELECT 1 FROM incomes i WHERE i.user_id = u.id AND i.source = 'Primary Income'
                   AND i.month = MONTH(CURRENT_DATE) AND i.year = YEAR(CURRENT_DATE));
 
+-- Rs. 200,000 at 12% a year for 12 months = Rs. 17,769.76 a month.
+INSERT INTO loans (household_id, loan_name, principal_amount, interest_rate, duration_months, remaining_balance, start_date)
+SELECT @family, 'Loan', 200000, 12, 12, 200000, LAST_DAY(CURRENT_DATE) FROM DUAL
+WHERE @family IS NOT NULL AND NOT EXISTS (SELECT 1 FROM loans WHERE household_id = @family);
+SET @loan = (SELECT MAX(id) FROM loans WHERE household_id = @family AND status = 'active' AND remaining_balance = 200000);
+
 INSERT INTO budgets (household_id, user_id, category_id, category, amount, budget_month,
-                     due_date, penalty_rate, duration_months)
+                     due_date, penalty_rate, loan_id)
 SELECT @family, @head, c.id, c.name,
-       CASE c.name WHEN 'Grocery' THEN 42000 WHEN 'Transportation' THEN 15000 ELSE 18000 END,
+       CASE c.name WHEN 'Grocery' THEN 42000 WHEN 'Transportation' THEN 15000 ELSE IF(@loan IS NULL, 0, 17769.76) END,
        @month_start, IF(c.name = 'Loan', LAST_DAY(CURRENT_DATE), NULL),
-       IF(c.name = 'Loan', 2.00, 0), IF(c.name = 'Loan', 12, NULL)
+       IF(c.name = 'Loan', 2.00, 0), IF(c.name = 'Loan', @loan, NULL)
 FROM transaction_categories c
 WHERE @family IS NOT NULL AND c.household_id IS NULL AND c.type = 'expense'
   AND c.name IN ('Grocery', 'Transportation', 'Loan')

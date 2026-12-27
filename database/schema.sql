@@ -56,6 +56,15 @@ CREATE TABLE IF NOT EXISTS transaction_categories (
     FOREIGN KEY (household_id) REFERENCES households(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- Suggest Plan: the share of spending for each category (Budgets page).
+CREATE TABLE IF NOT EXISTS budget_plan_percentages (
+    plan VARCHAR(10) NOT NULL COMMENT 'ncpi = all Sri Lanka, ccpi = Colombo',
+    category_id INT NOT NULL,
+    percent DECIMAL(5, 2) NOT NULL,
+    PRIMARY KEY (plan, category_id),
+    FOREIGN KEY (category_id) REFERENCES transaction_categories(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- Loans
 CREATE TABLE IF NOT EXISTS loans (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -666,6 +675,10 @@ INSERT INTO product_categories (id, name)
 SELECT 1, 'General' FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM product_categories);
 
+-- Older databases used a longer name for this category.
+UPDATE transaction_categories SET name = 'Utility Bills'
+WHERE household_id IS NULL AND name = 'Water, Electricity, Gas and Other Fuels';
+
 -- Global categories are identified by name and type within the NULL household.
 INSERT INTO transaction_categories (household_id, name, type)
 SELECT NULL, seed.name, seed.category_type
@@ -677,6 +690,7 @@ FROM (
     UNION ALL SELECT 'Rent', 'expense'
     UNION ALL SELECT 'Loan', 'expense'
     UNION ALL SELECT 'Medicine', 'expense'
+    UNION ALL SELECT 'Utility Bills', 'expense'
     UNION ALL SELECT 'Other', 'expense'
     UNION ALL SELECT 'Additional Income', 'income'
 ) AS seed
@@ -684,3 +698,33 @@ WHERE NOT EXISTS (
     SELECT 1 FROM transaction_categories AS tc
     WHERE tc.household_id IS NULL AND tc.name = seed.name AND tc.type = seed.category_type
 );
+
+-- Suggest Plan percentages, rounded from the official price index weights (2021=100)
+-- of the Department of Census and Statistics:
+-- Central Bank of Sri Lanka, Annual Report 2022, Box 6, Figures B 6.1 and B 6.2.
+--   Grocery = food and non-alcoholic beverages. Transportation = transport.
+--   Clothing = clothing and footwear. Medicine = health.
+--   Utility Bills = the "Housing, Water, Electricity, Gas and
+--   Other Fuels" group. The figures give no separate number, so housing rent is included.
+--   Other = restaurants and hotels + furnishing and household maintenance +
+--   miscellaneous goods and services + recreation and culture.
+-- The rest up to 100% is the suggested savings. Importing this file again reloads the list.
+DELETE FROM budget_plan_percentages;
+INSERT INTO budget_plan_percentages (plan, category_id, percent)
+SELECT seed.plan, tc.id, seed.percent
+FROM (
+    SELECT 'ncpi' AS plan, 'Grocery' AS name, 39 AS percent
+    UNION ALL SELECT 'ncpi', 'Transportation', 11
+    UNION ALL SELECT 'ncpi', 'Clothing', 3
+    UNION ALL SELECT 'ncpi', 'Medicine', 3
+    UNION ALL SELECT 'ncpi', 'Utility Bills', 4
+    UNION ALL SELECT 'ncpi', 'Other', 12
+    UNION ALL SELECT 'ccpi', 'Grocery', 26
+    UNION ALL SELECT 'ccpi', 'Transportation', 13
+    UNION ALL SELECT 'ccpi', 'Clothing', 2
+    UNION ALL SELECT 'ccpi', 'Medicine', 4
+    UNION ALL SELECT 'ccpi', 'Utility Bills', 5
+    UNION ALL SELECT 'ccpi', 'Other', 14
+) AS seed
+JOIN transaction_categories tc
+    ON tc.household_id IS NULL AND tc.type = 'expense' AND tc.name = seed.name;

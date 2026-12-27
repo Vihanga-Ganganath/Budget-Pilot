@@ -28,6 +28,9 @@ class CustomerAuth {
         if (!$user) {
             return 'Email or password is incorrect.';
         }
+        if ($this->tooManyFailures($user['id'])) {
+            return 'Too many wrong passwords. Please try again in 15 minutes.';
+        }
         if (!password_verify($password, $user['password_hash'])) {
             $this->saveLoginHistory($user['id'], 'failed');
             return 'Email or password is incorrect.';
@@ -43,6 +46,16 @@ class CustomerAuth {
         $this->saveLoginHistory($user['id'], 'success');
 
         return $user;
+    }
+
+    // True after 5 wrong passwords in 15 minutes. A successful login starts the count again.
+    private function tooManyFailures($userId) {
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) FROM login_history WHERE user_id = ? AND login_status = 'failed' AND attempted_at > NOW() - INTERVAL 15 MINUTE
+             AND id > COALESCE((SELECT MAX(id) FROM login_history WHERE user_id = ? AND login_status = 'success'), 0)"
+        );
+        $stmt->execute([$userId, $userId]);
+        return $stmt->fetchColumn() >= 5;
     }
 
     // Adds one row to login_history (success / failed / locked_out).

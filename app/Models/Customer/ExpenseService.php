@@ -8,29 +8,39 @@ class ExpenseService {
         $this->budgetModel = $budgetModel;
     }
 
-    public function recordCategoryExpense($userId, $householdId, $categoryId, $amount, $date, $description, $allowLoans = false) {
-        $this->expenseModel->recordExpense($userId, $categoryId, $amount, $date, $description, $householdId);
-        // Only the household head can settle a loan, so other people's expenses never do.
-        $category = array_column($this->budgetModel->getCategories(), 'name', 'id')[$categoryId] ?? '';
-        if ($allowLoans || strtolower(trim($category)) !== 'loan') {
-            $this->budgetModel->markBudgetPaidIfCovered($userId, $categoryId, $date, $householdId);
-        }
+    public function recordCategoryExpense($userId, $householdId, $categoryId, $amount, $date, $description) {
+        $this->expenseModel->recordExpense($userId, $householdId, $categoryId, $amount, $date, $description);
+        $this->budgetModel->markPaidIfCovered($householdId, $categoryId, $date);
+    }
+
+    // One expense this person may change, with the form's field names. The head may change all of them, a member only their own.
+    // Loan payments are left out, because they already lowered the loan balance.
+    public function findEditable($id, $householdId, $userId, $isHead) {
+        $expense = $this->expenseModel->getExpense($id, $householdId);
+        return $expense && !$expense['loan_id'] && ($isHead || (int) $expense['user_id'] === $userId) ? $expense : null;
+    }
+
+    public function updateExpense(array $expense, $householdId, $categoryId, $amount, $date, $description) {
+        $this->expenseModel->updateExpense($expense['id'], $categoryId, $amount, $date, $description);
+        $this->budgetModel->unmarkIfNotCovered($householdId, $expense['category'], $expense['expense_date']);
+        $this->budgetModel->markPaidIfCovered($householdId, $categoryId, $date);
+    }
+
+    public function deleteExpense(array $expense, $householdId) {
+        $this->expenseModel->deleteExpense($expense['id']);
+        $this->budgetModel->unmarkIfNotCovered($householdId, $expense['category'], $expense['expense_date']);
     }
 
     public function pageData($userId, $householdId, array $categories) {
-        $spending = $plan = [];
-        foreach ($categories as $c) {
-            $catId = (int) $c['id'];
-            $limit = $this->budgetModel->getBudgetByCategory($userId, $catId, date('Y-m-01'), $householdId);
-            $spent = $this->expenseModel->getTotalExpensesByCategory($userId, $catId, date('Y-m'), $householdId);
-            $plan[$catId] = $limit;
-            $spending[]   = ['id' => $catId, 'name' => $c['name'], 'total' => $spent, 'limit' => $limit, 'remaining' => round($limit - $spent, 2)];
+        $limits = $this->budgetModel->getRows($householdId);
+        $data = ['categories' => $categories, 'spending' => [], 'plan' => []];
+        foreach ($this->expenseModel->getSpendingByCategory($householdId) as $c) {
+            $limit = (float) ($limits[$c['id']]['amount'] ?? 0);
+            $data['plan'][$c['id']] = $limit;
+            $data['spending'][] = $c + ['limit' => $limit, 'remaining' => round($limit - $c['total'], 2)];
         }
-
-        $data['categories']    = $categories;
-        $data['spending']      = $spending;
-        $data['plan']          = $plan;
-        $data['pending_fixed'] = $this->budgetModel->getPendingFixedBudgets($userId, $householdId);
+        $data['expenses'] = $this->expenseModel->getRecentExpenses($householdId);
+        $data['pending_fixed'] = $this->budgetModel->getPendingFixedBudgets($householdId);
         return $data;
     }
 }

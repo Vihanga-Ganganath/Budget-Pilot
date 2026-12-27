@@ -2,29 +2,15 @@
 require_once APPROOT . '/Models/Customer/Household.php';
 /**
  * IncomeModel
- * Manages user income records (primary and secondary sources),
+ * Manages user income records (head and family members),
  * monthly aggregation, and synchronization with user_profiles.
- * Tables used: incomes, user_profiles, users, transactions
+ * Tables used: incomes, user_profiles, users
  */
 class IncomeModel {
     private $db;
 
     public function __construct($db = null) {
         $this->db = $db ?? (new Database())->getConnection();
-    }
-
-    // Id of a global category (household_id NULL), e.g. 'Additional Income'. Inserts it if missing.
-    private function categoryId($name, $type) {
-        $stmt = $this->db->prepare(
-            "SELECT id FROM transaction_categories WHERE household_id IS NULL AND name = ? AND type = ?"
-        );
-        $stmt->execute([$name, $type]);
-        $id = $stmt->fetchColumn();
-        if ($id) return $id;
-
-        $stmt = $this->db->prepare("INSERT INTO transaction_categories (household_id, name, type) VALUES (NULL, ?, ?)");
-        $stmt->execute([$name, $type]);
-        return $this->db->lastInsertId();
     }
 
     // ===================== INCOME =====================
@@ -119,35 +105,6 @@ class IncomeModel {
         $stmt->execute([$householdId, (int) $userId, (int) date('n'), (int) date('Y')]);
     }
 
-    // 3: additional income for this month (saved in transactions as type 'income')
-    public function getAdditionalIncomes($householdId) {
-        if (!$householdId) {
-            return [];
-        }
-
-        $stmt = $this->db->prepare(
-            "SELECT id, description, amount FROM transactions
-             WHERE household_id = ? AND type = 'income'
-             AND DATE_FORMAT(transaction_date, '%Y-%m') = DATE_FORMAT(CURDATE(), '%Y-%m')
-             ORDER BY id"
-        );
-        $stmt->execute([$householdId]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    }
-
-    public function addAdditionalIncome($householdId, $userId, $name, $amount) {
-        $stmt = $this->db->prepare(
-            "INSERT INTO transactions (household_id, user_id, category_id, type, amount, transaction_date, description)
-             VALUES (?, ?, ?, 'income', ?, CURDATE(), ?)"
-        );
-        $stmt->execute([$householdId, $userId, $this->categoryId('Additional Income', 'income'), $amount, $name]);
-    }
-
-    public function removeAdditionalIncome($id, $householdId) {
-        $stmt = $this->db->prepare("DELETE FROM transactions WHERE id = ? AND household_id = ? AND type = 'income'");
-        $stmt->execute([$id, $householdId]);
-    }
-
     /**
      * Save or update an income record for a user.
      *
@@ -206,46 +163,4 @@ class IncomeModel {
 
         return $saved;
     }
-
-    /**
-     * Get the total monthly income for a user (and their household).
-     *
-     * @param int $user_id
-     * @param int|null $month
-     * @param int|null $year
-     * @return float
-     */
-    public function getTotalMonthlyIncome($user_id, $month = null, $year = null) {
-        $user_id = (int)$user_id;
-        if ($user_id <= 0) return 0.00;
-
-        $month = !empty($month) ? (int)$month : (int)date('m');
-        $year = !empty($year) ? (int)$year : (int)date('Y');
-
-        $householdId = (new Household($this->db))->getHouseholdId($user_id);
-        if (!$householdId) {
-            $this->fillMissingMonths($user_id);
-            $stmt = $this->db->prepare('SELECT COALESCE(SUM(amount), 0) FROM incomes WHERE user_id = ? AND month = ? AND year = ?');
-            $stmt->execute([$user_id, $month, $year]);
-            return round((float)$stmt->fetchColumn(), 2);
-        }
-
-        // Each person has a row per month, so a past month never uses today's profile amount.
-        $this->fillHousehold($householdId);
-        $stmt = $this->db->prepare('SELECT COALESCE(SUM(amount), 0) FROM incomes WHERE household_id = ? AND month = ? AND year = ?');
-        $stmt->execute([$householdId, $month, $year]);
-        $total = (float)$stmt->fetchColumn();
-
-        // Additional incomes are recorded in transactions
-        $stmt = $this->db->prepare("
-            SELECT COALESCE(SUM(amount), 0.00) FROM transactions
-            WHERE household_id = ? AND type = 'income'
-              AND MONTH(transaction_date) = ? AND YEAR(transaction_date) = ?
-        ");
-        $stmt->execute([$householdId, $month, $year]);
-        $total += (float)$stmt->fetchColumn();
-
-        return round($total, 2);
-    }
 }
-?>

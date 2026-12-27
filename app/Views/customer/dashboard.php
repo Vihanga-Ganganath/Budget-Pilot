@@ -1,7 +1,7 @@
 <?php $pageCss = 'customer/dashboard'; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
 // one colour per category for the pie chart
-$colours = ['#16A34A', '#2563EB', '#DB2777', '#D97706', '#7C3AED', '#DC2626', '#0D9488', '#6B7280'];
+$colours = ['#16A34A', '#2563EB', '#DB2777', '#D97706', '#7C3AED', '#DC2626', '#0D9488', '#0891B2', '#6B7280'];
 
 // build the pie: each category gets a slice from $start% to $end%
 $slices = [];

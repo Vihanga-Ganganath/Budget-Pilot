@@ -1,6 +1,7 @@
-<?php $pageCss = 'customer/addExpense'; require APPROOT . '/Views/shared/header.php'; ?>
+<?php $pageCss = ['customer/addExpense', 'customer/dashboard']; require APPROOT . '/Views/shared/header.php'; ?>
 <?php
 $old = $data['old'];
+$editing = !empty($old['id']);
 $isHead   = CustomerSession::isHead();
 $canSpend = CustomerSession::canSpend(); // viewers can only look
 // Loans are paid by the account holder only.
@@ -40,9 +41,6 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
             <?php if ($payable): ?>
             <form method="post" action="<?php echo URLROOT; ?>/customer/markAllAsPaid" class="m-0">
                 <input type="hidden" name="action" value="mark_all_as_paid">
-                <?php foreach ($payable as $item): if (!empty($item['loan_id'])): ?>
-                    <input type="hidden" name="loan_amount[<?= (int)$item['id'] ?>]" value="<?= (float)$item['amount'] ?>">
-                <?php endif; endforeach; ?>
                 <button type="submit" class="pending-pay-all-btn">
                     I paid all (<?php echo count($payable); ?>)
                 </button>
@@ -74,13 +72,8 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
                                     <?php endif; ?>
                                 </div>
                             <?php endif; ?>
-                            <?php if (strtolower(trim($pf['category_name'])) === 'loan'): ?>
-                                <?php if (!empty($pf['penalty_rate']) && (float)$pf['penalty_rate'] > 0): ?>
-                                    <div class="mt-2">One-time late fee: <?php echo number_format($pf['penalty_rate'], 2); ?>%</div>
-                                <?php endif; ?>
-                                <?php if (!empty($pf['duration_months'])): ?>
-                                    <div class="mt-2">Duration: <?php echo (int)$pf['duration_months']; ?> months</div>
-                                <?php endif; ?>
+                            <?php if ($pf['fee'] > 0): ?>
+                                <div>Includes late fee: <?= formatMoney($pf['fee']) ?></div>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -88,9 +81,6 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
                     <?php if (in_array($pf, $payable, true)): ?>
                     <form method="post" action="<?php echo URLROOT; ?>/customer/markAsPaid" class="m-0">
                         <input type="hidden" name="action" value="mark_as_paid">
-                        <?php if (!empty($pf['loan_id'])): ?>
-                            <input type="hidden" name="loan_amount[<?= (int)$pf['id'] ?>]" value="<?= (float)$pf['amount'] ?>">
-                        <?php endif; ?>
                         <input type="hidden" name="budget_id" value="<?php echo $pf['id']; ?>">
                         <button type="submit" class="pending-pay-btn">
                             Paid it (<?php echo formatMoney($pf['amount']); ?>)
@@ -108,13 +98,15 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
 <div class="expense-layout">
     <!-- ===== Form ===== -->
     <?php if ($canSpend): ?>
-    <section class="expense-card">
+    <section class="expense-card" id="expenseForm">
+        <?php if ($editing): ?><h3 class="mb-12 fs-18">Edit Expense</h3><?php endif; ?>
         <form method="post" action="<?php echo URLROOT; ?>/customer/addExpense">
+            <?php if ($editing): ?><input type="hidden" name="id" value="<?= (int) $old['id'] ?>"><?php endif; ?>
             <label class="expense-label">Amount (<?= CURRENCY_CODE ?>)</label>
-            <input type="number" step="0.01" min="0.01" name="amount" placeholder="0.00" value="<?php echo htmlspecialchars($old['amount'] ?? ''); ?>" class="expense-field">
+            <input type="number" step="0.01" min="0.01" max="99999999" required name="amount" placeholder="0.00" value="<?php echo htmlspecialchars($old['amount'] ?? ''); ?>" class="expense-field">
 
             <label class="expense-label">Category</label>
-            <select name="category" class="expense-field expense-field-select">
+            <select name="category" required class="expense-field expense-field-select">
                 <option value="">Select a category...</option>
                 <?php foreach ($data['categories'] as $c): ?>
                     <option value="<?php echo $c['id']; ?>" <?php echo ($old['category'] ?? '') == $c['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($c['name']); ?></option>
@@ -122,18 +114,18 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
             </select>
 
             <label class="expense-label">Description <small class="text-muted font-normal">(optional)</small></label>
-            <input type="text" name="description" placeholder="e.g., Keells Super" value="<?php echo htmlspecialchars($old['description'] ?? ''); ?>" class="expense-field">
+            <input type="text" name="description" maxlength="255" placeholder="e.g., Keells Super" value="<?php echo htmlspecialchars($old['description'] ?? ''); ?>" class="expense-field">
 
             <label class="expense-label">Date</label>
-            <input type="date" name="expense_date" value="<?php echo htmlspecialchars($old['expense_date'] ?? date('Y-m-d')); ?>" class="expense-field">
+            <input type="date" name="expense_date" required max="<?= BudgetModel::today() ?>" value="<?php echo htmlspecialchars($old['expense_date'] ?? BudgetModel::today()); ?>" class="expense-field">
 
             <?php if (!empty($data['error'])): ?>
                 <p class="text-danger mb-16"><?php echo htmlspecialchars($data['error']); ?></p>
             <?php endif; ?>
 
             <div class="expense-actions-row">
-                <a href="<?php echo URLROOT; ?>/customer/dashboard" class="expense-btn-cancel">Cancel</a>
-                <button type="submit" class="expense-btn-submit">Save Expense</button>
+                <a href="<?php echo URLROOT; ?>/customer/<?= $editing ? 'addExpense' : 'dashboard' ?>" class="expense-btn-cancel">Cancel</a>
+                <button type="submit" class="expense-btn-submit"><?= $editing ? 'Update Expense' : 'Save Expense' ?></button>
             </div>
         </form>
     </section>
@@ -171,5 +163,33 @@ $payable = array_filter($data['pending_fixed'] ?? [], fn($p) => $canSpend && ($i
         <p class="mt-12 fs-12 text-muted">Real-time tracking: Spent vs. Allocated Monthly Limit.</p>
     </section>
 </div>
+
+<!-- ===== Expense list: edit and delete ===== -->
+<section class="expense-card" style="margin-top:24px">
+    <h3 class="mb-12 fs-18">Recent Expenses</h3>
+    <?php if (!$data['expenses']): ?><p class="dashboard-empty-msg">No expenses yet.</p><?php endif; ?>
+    <div class="dashboard-tx-list">
+        <?php foreach ($data['expenses'] as $e): ?>
+            <div class="dashboard-tx-row">
+                <div>
+                    <strong class="spending-cat-name"><?= htmlspecialchars($e['description'] ?: $e['category']) ?></strong>
+                    <small class="dashboard-tx-sub"><?= htmlspecialchars($e['category']) ?> &bull; <?= htmlspecialchars($e['person']) ?> &bull; <?= date('M j, Y', strtotime($e['transaction_date'])) ?></small>
+                </div>
+                <div class="text-right">
+                    <strong class="dashboard-tx-amount"><?= formatMoney($e['amount']) ?></strong>
+                    <?php if ($e['loan_id']): ?>
+                        <small class="text-muted d-block">Loan payment</small>
+                    <?php elseif ($isHead || ($canSpend && (int) $e['user_id'] === (int) $_SESSION['user_id'])): ?>
+                        <form method="post" action="<?= URLROOT ?>/customer/addExpense" class="m-0" onsubmit="return confirm('Delete this expense?')">
+                            <input type="hidden" name="id" value="<?= (int) $e['id'] ?>">
+                            <a href="<?= URLROOT ?>/customer/addExpense?edit=<?= (int) $e['id'] ?>#expenseForm" class="expense-link">Edit</a>
+                            <button type="submit" name="action" value="delete" class="expense-link text-danger">Delete</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+</section>
 
 <?php require APPROOT . '/Views/shared/footer.php'; ?>

@@ -1,241 +1,66 @@
 <?php
-require_once APPROOT . '/Models/Customer/BudgetService.php';
 require_once APPROOT . '/Models/Customer/BudgetModel.php';
 
-/**
- * BudgetController
- * Handles Module: Budgets.
- * Manages income recording, monthly category budget planning,
- * and dynamic calculations of Total Income and Available to Spend.
- */
+/** The Budgets page. /customer/budgets runs this controller. */
 class BudgetController extends Controller {
     private $budgetModel;
-
-    private function allowHistory(): bool {
-        if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-            $this->loanError(405, 'Use GET.');
-            return false;
-        }
-        return true;
-    }
-
-    public function history($category = '', $budget = '0') {
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store');
-        $user = CustomerSession::requireCustomer();
-        if (!$this->allowHistory()) return;
-        $household = (int)($_SESSION['household_id'] ?? 0);
-        if (!$household) return $this->loanError(403, 'Household required.');
-        if (!ctype_digit($category) || !ctype_digit($budget)) return $this->loanError(404, 'Card not found.');
-        $data = $this->model('ExpenseModel')->fixedHistory($user, $household, (int)$category, (int)$budget);
-        if (!$data) return $this->loanError(404, 'Card not found.');
-        echo json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
-    }
-
-    public function loans(...$segments) {
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store');
-        $user = CustomerSession::requireCustomer();
-        $household = (int)($_SESSION['household_id'] ?? 0);
-        $ledger = $this->budgetModel->loans();
-        if (!$household) return $this->loanError(403, 'Household required.');
-
-        if (count($segments) === 2 && $segments[1] === 'history' && ctype_digit($segments[0])) {
-            if (!$this->allowHistory()) return;
-            $data = $ledger->history($user, $household, (int)$segments[0]);
-            if (!$data) return $this->loanError(404, 'Loan not found.');
-            echo json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
-            return;
-        }
-        if ($segments !== ['payment'] && $segments !== ['setup']) return $this->loanError(404, 'Unknown action.');
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') return $this->loanError(405, 'Use POST.');
-        if (!CustomerSession::isHead()) {
-            return $this->loanError(403, 'Access denied.');
-        }
-        foreach ($_POST as $value) {
-            if (!is_string($value)) return $this->loanError(422, 'Invalid form fields.');
-        }
-        if (!ctype_digit($_POST['budget_id'] ?? '')) return $this->loanError(422, 'Select a saved budget.');
-        $setup = $segments === ['setup'];
-        try {
-            $id = $ledger->save($user, $household, (int)$_POST['budget_id'], $_POST, $setup);
-        } catch (DomainException $e) {
-            return $this->loanError(422, $e->getMessage());
-        } catch (PDOException $e) {
-            error_log('Loan transaction failed: ' . $e->getCode());
-            return $this->loanError(409, 'Could not save this loan. Reload and check the installment.');
-        }
-        Flash::set('customer_flash', $setup ? 'Loan linked.' : 'Loan payment recorded.', 'success');
-        echo json_encode(['loan_id' => $id]);
-    }
-
-    private function loanError(int $status, string $error): void {
-        http_response_code($status);
-        echo json_encode(['error' => $error]);
-    }
 
     public function __construct() {
         $this->budgetModel = new BudgetModel();
     }
 
-    /**
-     * Display budget planning dashboard.
-     * Computes Total Income, Savings Goal, and Available to Spend.
-     */
+    // The "Paid it" buttons. /budget/pay runs this.
+    public function pay() {
+        $householdId = CustomerSession::requireSpender('customer/budgets');
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            $userId = (int) $_SESSION['user_id'];
+            $paid = isset($_POST['bill'])
+                ? $this->budgetModel->payUtility($userId, $householdId, $_POST['bill'], $_POST['amount'] ?? 0)
+                : $this->budgetModel->markBudgetAsPaid((int) ($_POST['budget_id'] ?? 0), $userId, $householdId, CustomerSession::isHead());
+            if ($paid) Flash::set('customer_flash', 'Payment recorded.', 'success');
+            else Flash::set('customer_error', 'This payment could not be recorded. Check the amount, or it may already be paid.');
+        }
+        Redirect::to('customer/budgets');
+    }
+
     public function index() {
         $householdId = CustomerSession::requireHousehold();
 
-        $userId = (int)$_SESSION['user_id'];
-        $isHead = CustomerSession::isHead();
-        $month = (int)date('m');
-        $year = (int)date('Y');
-
-        // Handle inline POST submissions from budgets page
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             CustomerSession::requireHead('customer/budgets');
-            $action = $_POST['action'] ?? '';
-
-            if ($action === 'incomes') {
-                $this->saveIncome();
-                return;
-            }
-
-            if ($action === 'add_fixed') {
-                $catId = (int)($_POST['category_id'] ?? 0);
-                $customName = trim($_POST['custom_name'] ?? '');
-                $amount = max(0.00, (float)($_POST['limit'] ?? 0));
-                $dueDate = !empty($_POST['due_date']) ? $_POST['due_date'] : null;
-                $penaltyRate = isset($_POST['penalty_rate']) ? (float)$_POST['penalty_rate'] : 0.00;
-                $durationMonths = !empty($_POST['duration_months']) ? (int)$_POST['duration_months'] : null;
-
-                if ($catId > 0 && $amount > 0) {
-                    $this->budgetModel->setOrUpdateBudget(
-                        $userId, $catId, $amount, $month, $year, $dueDate, $penaltyRate, $customName, null, $durationMonths
-                    );
-                    Flash::set('customer_flash', 'Fixed expense added successfully.');
-                }
+            if (($_POST['action'] ?? '') === 'income') {
+                $changed = $this->budgetModel->saveIncomes($householdId, $_POST['income'] ?? []);
+                Flash::set('customer_flash', $changed
+                    ? 'Income saved. Your total income changed, so the variable expenses are back to 0. Click Suggest Plan for a new plan.'
+                    : 'Income saved.', 'success');
                 Redirect::to('customer/budgets');
             }
-
-            if ($action === 'delete_fixed') {
-                $delId = (int)($_POST['budget_id'] ?? 0);
-                if ($delId > 0) {
-                    $this->budgetModel->deleteBudget($delId, $householdId);
-                    Flash::set('customer_flash', 'Fixed expense removed.');
+            try {
+                $fixed = ($_POST['action'] ?? '') === 'fixed';
+                $this->budgetModel->save((int) $_SESSION['user_id'], $householdId, $_POST, $fixed);
+                Flash::set('customer_flash', $fixed ? 'Fixed expenses saved.' : 'Variable expenses and savings saved.', 'success');
+                $over = $this->budgetModel->getOverPlanned($householdId);
+                if ($over > 0) {
+                    Flash::set('customer_error', 'Your expenses and savings are ' . formatMoney($over) . ' more than your income. '
+                        . ($fixed ? 'Click Suggest Plan, then Save Variable Expenses, to fit the plan to your new fixed expenses.' : 'Lower some of them.'));
                 }
-                Redirect::to('customer/budgets');
+            } catch (DomainException $e) {
+                Flash::set('customer_error', $e->getMessage());
             }
-
-            if ($action === 'save_plan') {
-                $this->savePlan();
-                return;
-            }
-
-            if ($action === 'add_income') {
-                $name = trim($_POST['name'] ?? 'Additional Income');
-                $amount = (float)($_POST['amount'] ?? 0);
-                if ($amount > 0) {
-                    $this->budgetModel->addAdditionalIncome($householdId, $userId, $name, $amount);
-                    Flash::set('customer_flash', 'Additional income added successfully.');
-                }
-                Redirect::to('customer/budgets');
-            }
-
-            if ($action === 'remove_income') {
-                $this->budgetModel->removeAdditionalIncome((int)($_POST['id'] ?? 0), $householdId);
-                Flash::set('customer_flash', 'Additional income removed.');
-                Redirect::to('customer/budgets');
-            }
+            Redirect::to('customer/budgets');
         }
 
-        $service = new BudgetService($this->budgetModel);
-        $data = $service->pageData($userId, $householdId, $isHead, isset($_GET['suggest']), false);
-        $data['flash'] = Flash::pull('customer_flash');
-        $data['error'] = Flash::pull('customer_error');
-
-        $this->view('customer/budgets', $data);
-    }
-
-    /**
-     * Save the monthly budget plan.
-     * Loops through submitted budget categories array and saves each one using setOrUpdateBudget.
-     */
-    public function savePlan() {
-        CustomerSession::requireHead('customer/budgets');
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $userId = (int)$_SESSION['user_id'];
-            $month = (int)date('m');
-            $year = (int)date('Y');
-
-            (new BudgetService($this->budgetModel))->savePlan($userId, $month, $year, $_POST);
-            Flash::set('customer_flash', 'Monthly plan saved successfully.');
-        }
-
-        Redirect::to('customer/budgets');
-    }
-
-    public function markAsPaid() {
-        $householdId = CustomerSession::requireSpender('customer/addExpense');
-        $userId = (int)$_SESSION['user_id'];
-        $budgetId = (int)($_POST['budget_id'] ?? 0);
-
-        if ($budgetId > 0) {
-            $success = $this->budgetModel->markBudgetAsPaid($budgetId, $userId, $householdId, CustomerSession::isHead());
-            if ($success) {
-                Flash::set('customer_flash', 'Fixed payment recorded as an expense and marked as paid.');
-            } else {
-                Flash::set('customer_error', 'Could not mark payment as paid.');
-            }
-        }
-        Redirect::to('customer/addExpense');
-    }
-
-    public function markAllAsPaid() {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            Redirect::to('customer/addExpense');
-        }
-
-        $householdId = CustomerSession::requireSpender('customer/addExpense');
-        $userId = (int)$_SESSION['user_id'];
-
-        $count = $this->budgetModel->markAllBudgetsAsPaid($userId, $householdId, null, null, CustomerSession::isHead());
-        if ($count > 0) {
-            Flash::set('customer_flash', "{$count} pending fixed payments have been marked as paid and recorded.");
-        } else {
-            Flash::set('customer_flash', 'No pending fixed payments were found to mark as paid.');
-        }
-        Redirect::to('customer/addExpense');
-    }
-
-    /**
-     * Save income. The head can save everyone's primary income (income[userId]);
-     * any person can save their own (source + amount).
-     */
-    public function saveIncome() {
-        $householdId = CustomerSession::requireHousehold();
-
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $userId = (int)$_SESSION['user_id'];
-            $month = (int)date('m');
-            $year = (int)date('Y');
-
-            if (isset($_POST['income']) && is_array($_POST['income'])) {
-                CustomerSession::requireHead('customer/budgets');
-                foreach ($_POST['income'] as $targetUserId => $amount) {
-                    // Skips anyone who is not in this household.
-                    $this->budgetModel->updateIncome((int)$targetUserId, $householdId, max(0.00, (float)$amount));
-                }
-            } else {
-                $source = trim($_POST['source'] ?? 'Primary Income');
-                $amount = (float)($_POST['amount'] ?? 0);
-                $this->budgetModel->saveIncome($userId, $source, $amount, $month, $year);
-            }
-
-            Flash::set('customer_flash', 'Income saved successfully.');
-        }
-
-        Redirect::to('customer/budgets');
+        $this->view('customer/budgets', [
+            'is_head'     => CustomerSession::isHead(),
+            'incomes'     => $this->budgetModel->getIncomes($householdId),
+            'rows'        => $this->budgetModel->getRows($householdId),
+            'loans'       => $this->budgetModel->getLoans($householdId),
+            'extras'      => $this->budgetModel->getExtras($householdId),
+            'savings'     => $this->budgetModel->getSavings($householdId),
+            'history'     => $this->budgetModel->getHistory($householdId),
+            'percentages' => $this->budgetModel->getPlanPercentages(),
+            'flash'       => Flash::pullMessage('customer_flash'),
+            'error'       => Flash::pull('customer_error'),
+        ]);
     }
 }
-?>

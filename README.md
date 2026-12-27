@@ -19,6 +19,10 @@ Start MySQL in XAMPP. In phpMyAdmin use **Import** for each file in order.
 
 Codes expire after five minutes. Only the latest code works. Resends require a 60-second wait following an accepted send.
 
+## Suggest Plan
+
+Enter income and fixed expenses first. The Budgets page then divides the money left between the variable categories, using typical spending in all Sri Lanka (NCPI) or Colombo (CCPI). What is left after the variable expenses becomes the suggested savings, which the head can change. Nothing is stored until Save Budget. The percentages are in the `budget_plan_percentages` table, with their source in [database/schema.sql](database/schema.sql). If your database is older, import `schema.sql` again to add the table, the new category and the latest percentages. Existing records are kept.
+
 ## Household roles
 
 | Role | Can do |
